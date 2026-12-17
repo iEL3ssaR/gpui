@@ -75,3 +75,8 @@ and `docs/`. For what we merge, read [CONTRIBUTING.md](CONTRIBUTING.md).
 - The browser gallery in `crates/gpui_platform_web/examples/hello_web` has its own Cargo
   workspace and toolchain. Test it from that directory; root workspace tests
   do not build or run the gallery.
+
+## This fork
+
+This is a fork of GPUI that adds backdrop (glass) effects. Read
+[glass/AGENTS.md](glass/AGENTS.md) before any work here.
