@@ -14,7 +14,7 @@ anything specific to Windows or Direct3D.
 See "Values per element" in `architecture.md`. Global settings would make it
 impossible to give one button a different look.
 
-### 4. Glass does not refract other glass in version 0.1
+### 4. Glass does not refract other glass in version 0.1 (replaced by 7)
 It complicates drawing order and caching. Overlapping glass must still draw
 without errors.
 
@@ -25,3 +25,15 @@ its notice.
 
 ### 6. Everything of ours lives in `glass/`
 GPUI has no folder with that name, so it never conflicts when GPUI updates.
+
+### 7. Glass can lie on glass (replaces decision 4)
+A glass bubble on a glass bar is a main use of Meniscus. A later backdrop
+therefore sees everything drawn before it, including other glass. Each layer
+needs its own copy, so this costs more, and a change under the lowest layer
+refreshes all layers above it. Two layers must be fast. Deeper stacks must only
+be correct.
+
+### 8. The fork knows no components
+It offers "run this shader here with these values". Bars, buttons, shapes and
+springs belong to Meniscus. That keeps the fork small and lets anyone build
+their own component.

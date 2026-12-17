@@ -16,10 +16,10 @@ Status: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED` (say why).
 | 5. Caching | Unchanged backgrounds are not blurred again | TODO |
 | 6. Version 0.1 | Clean API, docs, and a trial update to a newer GPUI | TODO |
 
-Meniscus starts once stage 6 is done. Work found later, while building
-Meniscus, becomes a new stage here.
+All seven stages together are project 1. Meniscus starts once stage 6 is done.
+Work found later, while building Meniscus, becomes a new stage here.
 
-## Tasks
+## Tasks that are ready
 
 | Task | Status |
 |---|---|
@@ -31,20 +31,53 @@ Meniscus, becomes a new stage here.
 | [1.3 Compare screenshots](stages/stage-1/task-1.3.md) | TODO |
 | [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | TODO |
 
-Tasks for a stage are written when the stage before it is nearly done, so they
-can use what we learned.
+## Outline of the later stages
+
+This shows the size of the work. It is not an instruction yet. The architect
+turns a stage into full task files when the stage before it is nearly done, and
+may change this outline using what we learned.
+
+**Stage 2: Backdrop**
+- 2.1 Add a backdrop item to the scene. It draws nothing yet.
+- 2.2 Give it the right place in the drawing order, including its reach.
+- 2.3 Stop solid rectangles on top of the glass from being drawn too early.
+- 2.4 Copy the part behind it, and draw that copy back unchanged. The picture
+  must be identical to one without glass.
+- 2.5 Let a second backdrop see the first one.
+
+**Stage 3: Blur**
+- 3.1 Make a row of smaller copies.
+- 3.2 Turn them into a smooth blur of any strength.
+- 3.3 Support different strengths on one screen.
+- 3.4 Measure the first speeds and choose limits. Create `docs/performance.md`.
+
+**Stage 4: Custom shader**
+- 4.1 Load a shader written in WGSL and translate it for Windows, with clear
+  error messages.
+- 4.2 Give every element its own values.
+- 4.3 Draw the light card from `docs/visual-target.md`.
+- 4.4 Draw a glass bar with a glass bubble on it, as a second example.
+- 4.5 The person compares both with the demo, and the architect writes down what
+  is missing.
+
+**Stage 5: Caching**
+- 5.1 Count copies, blurs and copied pixels in each frame.
+- 5.2 Detect whether anything behind an element changed.
+- 5.3 Reuse the blur when nothing did.
+- 5.4 Share one copy between elements where that is safe.
+- 5.5 Test hard cases: scrolling, video, many elements, a 4K window.
+
+**Stage 6: Version 0.1**
+- 6.1 Review the public API as if you were writing Meniscus.
+- 6.2 Test resizing, several windows, changed scaling and a lost graphics device.
+- 6.3 Write the documentation for users of the fork.
+- 6.4 Try moving to a newer GPUI with `docs/updating-gpui.md`.
+- 6.5 Publish 0.1.
 
 ## Notes for later stages
 
-Not decisions yet. The architect uses these when writing the tasks.
-
 - **Stage 2:** solve both drawing-order traps in `docs/architecture.md` first.
-  They decide the shape of the new primitive.
-- **Stage 3:** compare GPU-generated mip levels with a separate downsample and
-  upsample blur. Judge quality while the background moves, not only in stills.
-- **Stage 4:** the target is the light card in `docs/visual-target.md`. Shader values are passed per element. Two glass elements with
-  different strengths on one screen is an acceptance test.
-- **Stage 5:** measure by counting copies, blurs and copied pixels. Create
-  `docs/performance.md` here.
-- **Stage 6:** GPUI's renderer crates were split and renamed right after 0.3.0,
-  so expect conflicts. Consider proposing the primitive to GPUI.
+  They decide the shape of the new item.
+- **Stage 3:** judge quality while the background moves, not only in stills.
+- **Stage 6:** GPUI's renderer code changed a lot right after 0.3.0, so expect
+  conflicts. Consider proposing the backdrop to GPUI.

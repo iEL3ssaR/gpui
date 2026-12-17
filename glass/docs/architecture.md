@@ -51,6 +51,16 @@ Two consequences for this fork:
 - A changed shader value must not force a new copy or a new blur. Only a larger
   reach may.
 
+## How speed is checked
+
+| What | How | Can fail a test? |
+|---|---|---|
+| Work per frame: copies, blurs, copied pixels, shader runs | Counters | Yes. The numbers are the same on every run |
+| Time on the graphics card | GPUI's `GpuStats` (feature `bench-support`) | No. Compared by hand in `performance.md` |
+| Feel | The person | |
+
+GPUI 0.3.0 defines `GpuStats`, and task 1.1 makes it work on Windows.
+
 ## Traps in GPUI 0.3.0
 
 Found by reading the source. Check them again after each GPUI update.

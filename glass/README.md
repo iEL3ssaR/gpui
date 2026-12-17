@@ -16,9 +16,11 @@ changes as possible. GPUI is licensed under Apache-2.0; see `LICENSE-APACHE`.
 | File | What it answers |
 |---|---|
 | [roadmap.md](roadmap.md) | What is done, and what is next? |
+| [docs/how-gpui-works.md](docs/how-gpui-works.md) | How does GPUI draw, in plain words? |
 | [docs/architecture.md](docs/architecture.md) | How does it work, and where does code go? |
 | [docs/visual-target.md](docs/visual-target.md) | What should it look like? |
 | [docs/decisions.md](docs/decisions.md) | Why did we choose this? |
+| [docs/updating-gpui.md](docs/updating-gpui.md) | How do we follow new GPUI versions? |
 | [docs/workflow.md](docs/workflow.md) | How do the person and the agents work together? |
 | [AGENTS.md](AGENTS.md) | What must an agent know before it starts? |
 | [stages/](stages/) | What exactly has to be built? |
