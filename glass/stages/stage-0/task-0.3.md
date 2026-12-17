@@ -42,7 +42,43 @@ Screenshot tests (task 1.4), other platforms, and publishing.
 ---
 
 ## Result
-_Implementer_
+Added `.github/workflows/glass.yml`. Reused the checkout and install-action
+pins from `native.yml`. Verified the rust-cache commit with
+`git ls-remote https://github.com/Swatinem/rust-cache.git refs/tags/v2 'refs/tags/v2^{}'`.
+
+Ran from the repository root on Windows:
+
+- `cargo fmt --all --check` passed.
+- `cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings` passed.
+  Cargo warned about the unused workspace dependency `gpui_platform`.
+- `cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui` passed
+  with 545 passed and 2 skipped. No exclusions were added.
+
+Repeated all three in Developer PowerShell with the same results, adding
+`--status-level fail` to nextest to reduce output.
+
+Both GitHub checks above remain unverified until the pull request runs.
 
 ## Review
-_Architect: GO or CHANGES_
+GO.
+
+- The diff adds one file, `.github/workflows/glass.yml`, and changes no other
+  workflow. It follows instructions 1 to 5.
+- `git ls-remote` confirms the pins: checkout `93cb6efe` is v5.0.1,
+  install-action `a6b2e2dc` is v2.84.0, rust-cache `d1527c8f` is v2.
+- `rust-toolchain.toml` installs rustfmt and clippy, so no setup step is
+  missing. The renderer tests use a WARP device, so the runner needs no GPU.
+- Ran on this PC in PowerShell:
+  - `cargo fmt --all --check`: passed.
+  - `cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings`:
+    passed, with only Cargo's manifest warnings.
+  - `cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui`: 545 passed,
+    2 skipped.
+
+Not blocking:
+- GPUI's workflows set `persist-credentials: false` on checkout. This one does
+  not. With read-only permissions this is minor, but worth matching later.
+- A version comment after each pin (`# v5.0.1`, `# v2.84.0`) makes updates easier.
+- Both "Done when" boxes need the pull request to run. The person checks them.
+- Outside this task: `task-0.1.md` still says `Graphics card: YOUR CARD`.
+  Fill it in before committing.
