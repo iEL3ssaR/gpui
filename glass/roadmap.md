@@ -23,9 +23,9 @@ Work found later, while building Meniscus, becomes a new stage here.
 
 | Task | Status |
 |---|---|
-| [0.1 Build and test GPUI](stages/stage-0/task-0.1.md) | TODO |
+| [0.1 Build and test GPUI](stages/stage-0/task-0.1.md) | DONE |
 | [0.2 Study the visual target](stages/stage-0/task-0.2.md) | TODO |
-| [0.3 Checks on GitHub](stages/stage-0/task-0.3.md) | TODO |
+| [0.3 Checks on GitHub](stages/stage-0/task-0.3.md) | DONE |
 | [1.1 Windows screenshot renderer](stages/stage-1/task-1.1.md) | TODO |
 | [1.2 Real text in tests](stages/stage-1/task-1.2.md) | TODO |
 | [1.3 Compare screenshots](stages/stage-1/task-1.3.md) | TODO |

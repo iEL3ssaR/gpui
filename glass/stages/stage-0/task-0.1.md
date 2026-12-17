@@ -33,6 +33,9 @@ missing, or this is not Developer PowerShell.
       failure here is useful to know and does not block you.
 
 ## Result
-- Graphics card:
-- Passed / failed / skipped:
-- Failing tests:
+- Graphics card: NVIDEA RTX 5090
+- Passed / failed / skipped: 783 / 1 / 2
+- Failing tests: `keyboard::tests::test_keyboard_mapper` in
+  `gpui_platform_windows`. It expects a QWERTY keyboard and this PC uses AZERTY.
+  Not a bug in our work: do not change it. To run all other tests:
+  `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"`
