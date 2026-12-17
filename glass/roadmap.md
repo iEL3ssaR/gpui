@@ -64,8 +64,10 @@ may change this outline using what we learned.
 - 5.1 Count copies, blurs and copied pixels in each frame.
 - 5.2 Detect whether anything behind an element changed.
 - 5.3 Reuse the blur when nothing did.
-- 5.4 Share one copy between elements where that is safe.
-- 5.5 Test hard cases: scrolling, video, many elements, a 4K window.
+- 5.4 Reuse the blur while glass moves over something that did not change, such
+  as a bubble sliding along a bar. One blur for the whole slide.
+- 5.5 Share one copy between elements where that is safe.
+- 5.6 Test hard cases: scrolling, video, many elements, a 4K window.
 
 **Stage 6: Version 0.1**
 - 6.1 Review the public API as if you were writing Meniscus.
