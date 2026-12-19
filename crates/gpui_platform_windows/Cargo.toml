@@ -72,5 +72,9 @@ windows-registry.workspace = true
 workspace = true
 optional = true
 
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+gpui_renderer_d3d11 = { workspace = true, features = ["test-support"] }
+
 [package.metadata.cargo-shear]
 ignored = ["scap"]
