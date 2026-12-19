@@ -43,3 +43,13 @@ pub use platform::WindowsPlatform;
 pub use gpui_renderer_d3d11::D3D11HeadlessRenderer;
 
 pub(crate) use windows::Win32::Foundation::HWND;
+
+/// Returns a new DirectWrite text system, without a [`WindowsPlatform`].
+///
+/// A headless [`WindowsPlatform`] shapes no text, so code that needs real text shaping without a
+/// window, such as tests and benchmarks, builds the text system directly.
+pub fn text_system() -> anyhow::Result<std::sync::Arc<dyn gpui::PlatformTextSystem>> {
+    Ok(std::sync::Arc::new(
+        direct_write::DirectWriteTextSystem::new()?,
+    ))
+}
