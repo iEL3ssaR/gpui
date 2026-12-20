@@ -36,13 +36,114 @@ Measuring speed. WARP says nothing about the speed of a real graphics card.
 ---
 
 ## Plan
-_Implementer_
+
+### Phase 1 — Measure on GitHub
+
+1. After plan approval, change only `.github/workflows/glass.yml`. Keep the
+   existing triggers and checks. Add a separate step with ID `screenshots`
+   to the Windows job. Run
+   `cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`
+   so both scenes run even if one fails and the log shows the comparison
+   numbers for passing and failing scenes. A test failure fails the job.
+2. Immediately afterwards, upload `target/glass-screenshots/` as
+   `glass-screenshots` when `failure() && steps.screenshots.outcome == 'failure'`.
+   Use the same `actions/upload-artifact` commit as `platform.yml`. Leave the
+   scenes, references, tolerances and adapter selection unchanged.
+3. Check the command locally. The person pushes to a pull request targeting
+   `glass/0.3` and pastes the GitHub log lines for `rectangles` and `paragraph`
+   back here. Record each scene's maximum channel difference, changed pixel
+   count and count of pixels over 2 in "Result". If a comparison could not
+   run, record the error and investigate before drawing conclusions.
+
+### Phase 2 — Decide from the GitHub numbers
+
+Wait for the person's results. If dimensions match and each scene has at most
+4 pixels with a channel difference above 2, keep the current comparison setup.
+If either scene exceeds that tolerance, use the measurements to propose one
+of the task's two WARP options here and wait for the architect's `GO` before
+implementing it. Do not raise the tolerance.
+
+Once the unchanged scenes pass on the pull request, the person pushes a
+temporary commit changing one rectangle's colour, confirms the check fails
+and downloads the artifact to verify `rectangles-actual.png` and
+`rectangles-diff.png`. The person removes that commit and reports the final
+passing run and artifact check for "Result".
 
 ## Plan review
-_Architect: GO or CHANGES_
+**GO**
+
+I read the source the plan relies on. I did not run the command or push
+anything, and I have not measured WARP.
+
+- Step 1: the current `glass` job runs only `-p gpui_renderer_d3d11 -p gpui`, so
+  the screenshot crate is not tested on GitHub yet. A separate step with
+  `--no-fail-fast --no-capture` is right. `screenshot.rs` prints its numbers for
+  passing scenes too, so a green run still gives the measurements.
+- Step 2: `screenshot.rs` always writes to `<workspace>/target/glass-screenshots/`
+  and ignores `CARGO_TARGET_DIR`, so that upload path is correct. It removes
+  old output before each scene, so the artifact cannot contain stale images.
+  `failure() && steps.screenshots.outcome == 'failure'` uploads only when this
+  step failed. Pin `actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`
+  as `platform.yml` does.
+- Phase 2: the limit you keep is the one from task 1.3, 2 levels and 4 pixels.
+  You do not raise it, and you propose one of the two WARP options only after
+  the numbers are in. That is what the task asks.
+
+While building (no new plan needed):
+
+1. Set `RUST_LOG: gpui_renderer_d3d11::directx_devices=info` in the `env` of
+   the screenshot step. `get_adapter` logs `Using GPU: ...` only at info
+   level, and `env_logger` hides that by default. Without it, the log does
+   not show whether GitHub really used WARP ("Microsoft Basic Render Driver").
+2. In "Result", next to the numbers, record the adapter name, the Direct3D
+   feature level, and the runner image and version from the "Set up job" log.
+   `windows-latest` changes over time, and WARP changes with it.
+3. Add `retention-days: 7` to the upload, as `platform.yml` does.
+4. If the step fails before any comparison, for example because no adapter
+   could create a device, the folder may be missing. Record that error and do
+   not treat it as a measurement.
+5. Do not add other crates to clippy or to the tests in this task.
 
 ## Result
-_Implementer_
+
+### Phase 1
+
+Added a separate screenshot step to the Windows job in
+`.github/workflows/glass.yml`. It runs all scenes and prints comparisons
+even on success. If that step fails, the next step uploads
+`target/glass-screenshots/` as `glass-screenshots` for 7 days using the same
+action commit as `platform.yml`. The existing checks, scenes, references,
+tolerances and adapter selection are unchanged.
+
+On this Windows PC, I set the same
+`RUST_LOG=gpui_renderer_d3d11::directx_devices=info` as the workflow and ran
+`cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`.
+All 6 tests passed. Both scenes logged NVIDIA GeForce RTX 5090 and Direct3D
+feature level 11.1.
+
+| Local scene | Max channel difference | Changed pixels | Pixels over 2 |
+|---|---:|---:|---:|
+| rectangles | 0 | 0 | 0 |
+| paragraph | 0 | 0 | 0 |
+
+Other local checks passed.
+
+- `cargo fmt --all --check`
+- `cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings`
+- `cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui --status-level fail`
+  ran 549 tests, all passed, with 2 skipped.
+- Parsed `glass.yml` with SnakeYAML Engine and checked the triggers and both
+  new steps. `git diff --check` passed with a line-ending warning for this file.
+
+Cargo reported the existing unused `gpui_platform` workspace dependency and
+unused `workspace.package.publish` field.
+
+**GitHub measurements pending.** The person will bring back the runner image
+and version from “Set up job” and the adapter, Direct3D feature level and
+both comparison lines from “Run screenshot tests”. If setup fails before
+comparison, record the error here. There may be no images to upload in that
+case. I have not verified WARP, the pull request check or artifact download.
+Phase 2 awaits those measurements.
 
 ## Review
 _Architect: GO or CHANGES_

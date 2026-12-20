@@ -26,3 +26,15 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings
       - run: cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui
+      - name: Run screenshot tests
+        id: screenshots
+        env:
+          RUST_LOG: gpui_renderer_d3d11::directx_devices=info
+        run: cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast
+      - name: Upload failed screenshots
+        if: failure() && steps.screenshots.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: glass-screenshots
+          path: target/glass-screenshots/
+          retention-days: 7
