@@ -1,0 +1,17 @@
+[package]
+name = "glass-screenshot-tests"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+image.workspace = true
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform_windows = { workspace = true, features = ["test-support"] }

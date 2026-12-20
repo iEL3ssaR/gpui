@@ -2088,6 +2088,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass-screenshot-tests"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "gpui",
+ "gpui_platform_windows",
+ "image",
+]
+
+[[package]]
 name = "glow"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
