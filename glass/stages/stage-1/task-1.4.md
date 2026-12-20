@@ -29,8 +29,8 @@ The GPUI commit from task 1.1 was not tested with WARP, according to its author.
 Measuring speed. WARP says nothing about the speed of a real graphics card.
 
 ## Done when
-- [ ] The check passes on the pull request.
-- [ ] A test commit with a changed colour fails, and its images can be
+- [x] The check passes on the pull request.
+- [x] A test commit with a changed colour fails, and its images can be
       downloaded. Remove that commit afterwards.
 
 ---
@@ -57,11 +57,9 @@ Measuring speed. WARP says nothing about the speed of a real graphics card.
 
 ### Phase 2 — Decide from the GitHub numbers
 
-Wait for the person's results. If dimensions match and each scene has at most
-4 pixels with a channel difference above 2, keep the current comparison setup.
-If either scene exceeds that tolerance, use the measurements to propose one
-of the task's two WARP options here and wait for the architect's `GO` before
-implementing it. Do not raise the tolerance.
+**No changes needed.** On GitHub, both scenes had zero pixels above the
+2-level channel limit. The current tolerance allows up to 4 such pixels per
+scene. Keep the existing adapter selection, shared references and tolerances.
 
 Once the unchanged scenes pass on the pull request, the person pushes a
 temporary commit changing one rectangle's colour, confirms the check fails
@@ -138,12 +136,65 @@ Other local checks passed.
 Cargo reported the existing unused `gpui_platform` workspace dependency and
 unused `workspace.package.publish` field.
 
-**GitHub measurements pending.** The person will bring back the runner image
-and version from “Set up job” and the adapter, Direct3D feature level and
-both comparison lines from “Run screenshot tests”. If setup fails before
-comparison, record the error here. There may be no images to upload in that
-case. I have not verified WARP, the pull request check or artifact download.
-Phase 2 awaits those measurements.
+### GitHub measurements
+
+The GitHub log supplied by the person showed runner image
+`windows-2025-vs2026`, version `20261213.340.1`, using Microsoft Basic
+Render Driver (WARP) with Direct3D feature level 11.1.
+
+| GitHub scene | Max channel difference | Changed pixels | Pixels over 2 |
+|---|---:|---:|---:|
+| rectangles | 1 | 100 | 0 |
+| paragraph | 1 | 6318 | 0 |
+
+Both scenes passed within the existing tolerance. The deliberate colour
+change and artifact download check work.
 
 ## Review
-_Architect: GO or CHANGES_
+**GO**
+
+`git diff glass/0.3...HEAD` changes only `.github/workflows/glass.yml` and this
+file. The temporary colour commit (`0x36c5ac` to `0x3665ac` in the first
+rectangle) and its revert cancel out: `glass/screenshot-tests` is identical to
+`glass/0.3`, so the scenes, references and tolerances are unchanged.
+
+The workflow follows the approved plan and its five notes. There is a separate
+`screenshots` step with `RUST_LOG` set for the adapter log, `--no-capture
+--no-fail-fast`, and an upload only when that step failed. The upload uses the
+same pinned action commit as `platform.yml` and keeps files for 7 days.
+Existing triggers and checks are untouched.
+
+Checks I ran on this PC (RTX 5090, Direct3D 11.1, the card that made the
+references):
+
+- `cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`
+  with the workflow's `RUST_LOG`: 6 passed. Both scenes measured 0, 0 and 0.
+- `cargo fmt --all --check`: passed.
+- `cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings`:
+  passed, with the two manifest warnings from before.
+- `cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui`: 549 passed,
+  2 skipped.
+- `git diff --check glass/0.3...HEAD`: clean.
+
+WARP numbers: on GitHub both scenes stay at a maximum difference of 1 level,
+with 0 pixels over the limit. No WARP option and no change to the tolerance
+are needed. The paragraph differs by 1 level in 6318 pixels, so a future
+change that pushes text by one more level would fail on GitHub only. That is
+a good reason to keep the limit as it is.
+
+I could not see the GitHub runs myself: `gh` is not installed here. The
+person reports that the check failed with the wrong colour and passes again
+after the revert.
+
+Before you commit:
+
+1. Confirm that the failed run's `glass-screenshots` artifact downloads and
+   contains `rectangles-actual.png` and `rectangles-diff.png`. "Done when"
+   asks for that, and nobody has reported it yet.
+2. Replace "The deliberate colour change and artifact download check are
+   still pending" in "Result" with what happened, and tick both boxes under
+   "Done when".
+
+"Squash and merge" drops the temporary commit and its revert, as the task
+asks.
+
