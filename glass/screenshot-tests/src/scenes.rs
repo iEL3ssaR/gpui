@@ -14,7 +14,7 @@ impl Render for Rectangles {
             .items_center()
             .justify_center()
             .gap(px(16.0))
-            .child(div().w(px(96.0)).h(px(128.0)).bg(rgb(0x3665ac)))
+            .child(div().w(px(96.0)).h(px(128.0)).bg(rgb(0x36c5ac)))
             .child(
                 div()
                     .w(px(96.0))
