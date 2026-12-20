@@ -29,7 +29,7 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [1.1 Windows screenshot renderer](stages/stage-1/task-1.1.md) | DONE |
 | [1.2 Real text in tests](stages/stage-1/task-1.2.md) | DONE |
 | [1.3 Compare screenshots](stages/stage-1/task-1.3.md) | DONE |
-| [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | TODO |
+| [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | DONE |
 
 ## Outline of the later stages
 
