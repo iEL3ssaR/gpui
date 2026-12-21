@@ -30,6 +30,11 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [1.2 Real text in tests](stages/stage-1/task-1.2.md) | DONE |
 | [1.3 Compare screenshots](stages/stage-1/task-1.3.md) | DONE |
 | [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | DONE |
+| [2.1 A backdrop in the scene](stages/stage-2/task-2.1.md) | TODO |
+| [2.2 Copy and draw back on Windows](stages/stage-2/task-2.2.md) | TODO |
+| [2.3 The drawing order includes the reach and layers](stages/stage-2/task-2.3.md) | TODO |
+| [2.4 Solid rectangles on top, and the proof that nothing changes](stages/stage-2/task-2.4.md) | TODO |
+| [2.5 Glass on glass](stages/stage-2/task-2.5.md) | TODO |
 
 ## Outline of the later stages
 
@@ -37,13 +42,9 @@ This shows the size of the work. It is not an instruction yet. The architect
 turns a stage into full task files when the stage before it is nearly done, and
 may change this outline using what we learned.
 
-**Stage 2: Backdrop**
-- 2.1 Add a backdrop item to the scene. It draws nothing yet.
-- 2.2 Give it the right place in the drawing order, including its reach.
-- 2.3 Stop solid rectangles on top of the glass from being drawn too early.
-- 2.4 Copy the part behind it, and draw that copy back unchanged. The picture
-  must be identical to one without glass.
-- 2.5 Let a second backdrop see the first one.
+**Stage 2: Backdrop** has task files now. Copying moved before the order fixes,
+because the drawing-order traps only show once a copy is drawn shifted. See
+[stages/stage-2/README.md](stages/stage-2/README.md).
 
 **Stage 3: Blur**
 - 3.1 Make a row of smaller copies.
@@ -78,8 +79,14 @@ may change this outline using what we learned.
 
 ## Notes for later stages
 
-- **Stage 2:** solve both drawing-order traps in `docs/architecture.md` first.
-  They decide the shape of the new item.
 - **Stage 3:** judge quality while the background moves, not only in stills.
+  Blurring draws into the copies, so trap 5 becomes real: unbind a copy before
+  drawing into it. The blur goes between the copy step and the draw step from
+  task 2.2, without changing either.
+- **Stage 4:** stage 2 ignores element opacity and draws only rectangles. The
+  shader decides both. The offset from task 2.1 stays a test-only setting.
+- **Stage 5:** stage 2 copies every backdrop in every frame. The copy step is
+  the one place to return a kept copy. Backdrops in one batch never overlap
+  each other's area read (task 2.5), so they may be copied together.
 - **Stage 6:** GPUI's renderer code changed a lot right after 0.3.0, so expect
   conflicts. Consider proposing the backdrop to GPUI.
