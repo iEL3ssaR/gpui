@@ -59,7 +59,7 @@ parent view redraws the window but reuses the child.
    small structs, so stages 3 and 4 can add to the drawing without touching
    the copy. Document every field. Add a method that returns the area the
    backdrop reads: its bounds clipped to its content mask, then grown by the
-   reach. Tasks 2.2 and 2.3 both use it.
+   reach. Tasks 2.2 and 2.4 both use it.
 
 2. **The scene.** In `scene.rs`, add only what the new kind needs:
    `Primitive::Backdrop`, `PrimitiveKind::Backdrop`, a public
@@ -69,7 +69,7 @@ parent view redraws the window but reuses the child.
    other kind. Add it to `clear`, `push_primitive`, `finish`, `BatchIterator`
    and the `match`es in `Primitive`.
    - Order a backdrop by its own clipped bounds for now. The reach comes in
-     task 2.3, and the rule for backdrops on backdrops in task 2.5.
+     task 2.4, and the rule for backdrops on backdrops in task 2.6.
    - `push_layer` and `insert_layer_part` start from
      `PrimitiveKind::NativeView` as "the largest kind". Say in the plan
      whether they change, and why.

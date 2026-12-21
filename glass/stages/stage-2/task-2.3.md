@@ -1,98 +1,92 @@
-# Task 2.3: The drawing order includes the reach and layers
+# Task 2.3: Edges, safety and the example window
 
 **Plan review needed:** yes
 
 ## Goal
-A backdrop is drawn after everything painted before it that lies in the area
-it reads, and before everything painted after it in that area. That holds
-inside layers too.
+Backdrops at the window's edge draw without errors, tests prove trap 5, and
+the person can open a window and see the copy.
 
 ## Context
-Read the stage `README.md`, trap 2 in `glass/docs/architecture.md`, and the
-"Result" of tasks 2.1 and 2.2.
+Read the stage `README.md`, `glass/docs/architecture.md`, and task 2.2's
+"Result".
 
-**How an item gets its order** (`crates/gpui/src/bounds_tree.rs`):
-`BoundsTree::insert(bounds, kind, max_shared_kind)` looks for the highest
-order among stored bounds that overlap `bounds`, gives the new item that
-order or one more, and then **stores the same bounds**. Overlap is the only
-thing it looks at.
+**The render target** is `DirectXResources::render_target`: buffer 0 of the
+swap chain in a window, a plain texture when headless
+(`create_render_target_and_its_view`). Task 2.2 clips each copy to it.
 
-**Where the scene calls it** (`crates/gpui/src/scene.rs`):
-`Scene::try_insert_primitive` uses `primitive.clipped_bounds()` three times: to
-drop invisible items, to grow `layer.bounds`, and for `BoundsTree::insert`.
-`Scene::insert_layer_part` does the same for each part of a layer.
+**Trap 5.** Direct3D 11 never binds one texture as input and output at the
+same time. It silently replaces the input with nothing, and a shader that
+reads nothing gets zeros. In task 2.2 that means: never read the render
+target in a shader, and unbind the copy after drawing it. Stage 3 draws
+into the copies to blur them.
 
-**Trap 2 has two directions**, because the backdrop reads its reach too:
-- An item painted **after** the backdrop that lies only in its reach overlaps
-  nothing of the backdrop's own bounds. It can get a lower order, be drawn
-  first, and end up in the copy.
-- An item painted **before** the backdrop that lies only in its reach can have
-  a higher order than anything the backdrop overlaps, for example a rounded
-  rectangle on top of text. It is then drawn after the copy, and is missing
-  from it.
+**The debug layer.** In debug builds, `directx_devices.rs` creates the device
+with `D3D11_CREATE_DEVICE_DEBUG` when it is available. It is installed on the
+person's PC (`d3d11_3SDKLayers.dll`). Its warnings can be read through
+`ID3D11InfoQueue`, cast from the device. It may be missing on GitHub.
 
-**Layers are a trap the architecture does not list.** `Scene::push_layer` and
-`Scene::pop_layer` give every item in a layer one draw order, and items of one
-order are drawn by kind, not in the order they were painted. Because the
-backdrop kind is drawn last, a backdrop in a layer would be drawn after items
-painted after it in the same layer, and would copy them.
-`Scene::insert_layer_around_native_views` solves the same problem for native
-views: it inserts the layer in parts, split at each native view. GPUI paints
-text lines in layers (`text_system/line.rs`), and anyone can call the public
-`Window::paint_layer`.
+**Tests.** `crates/gpui_renderer_d3d11/src/headless.rs` has tests that draw
+hand-made scenes. `glass/screenshot-tests/src/screenshot.rs` has `capture`
+and `screenshot`.
 
-**Solid rectangles are still drawn first** (trap 1, task 2.4). In this task's
-tests, use rounded or translucent rectangles and text, never solid
-rectangles, or the tests fail for the wrong reason.
+**The example.** Headless tests draw into a plain texture. Only a real window
+copies from a swap chain buffer, so the example is the only check of that
+path. `crates/gpui/examples/hello_world.rs` shows how a window is opened with
+`gpui_platform::application()`. The root `Cargo.toml` declares
+`gpui_platform` with `default-features = false`.
 
 ## Instructions
-1. **Tests first.** Write each test below and see it fail before changing
-   the scene.
-   - Unit tests in `crates/gpui/src/scene/glass_backdrop.rs`:
-     - an item painted after a backdrop, only in its reach, comes after it in
-       `batches()`;
-     - an item painted before a backdrop, only in its reach, with a higher
-       order than what the backdrop overlaps, comes before it;
-     - in one layer, a rounded rectangle painted after a backdrop comes after
-       it.
-   - Screenshot tests with an oracle (task 2.2), all with reach 16 px and
-     offset (12, 8) px, placed so the shifted copy would show the mistake:
-     - `backdrop_reach_after`: a rounded rectangle painted after the glass,
-       in its reach, above and to the left of it;
-     - `backdrop_reach_before`: a rounded rectangle painted before the glass,
-       in its reach, on top of text, so that its order is higher than the
-       glass's;
-     - `backdrop_in_layer`: inside one `Window::paint_layer`, the glass and
-       then a rounded rectangle on it.
+1. **Screenshot test.**
+   - `backdrop_at_window_edge`: a backdrop whose reach crosses the window's
+     edge and whose offset points outward. Compare with a reference only:
+     there is no simple oracle for the clamped pixels.
 
-2. **Order by the area read.** For a backdrop, use the area it reads (task
-   2.1) instead of its clipped bounds, both to find what it overlaps and to
-   store it. Keep the clipped bounds to decide whether it is visible at all.
-   Do not change `bounds_tree.rs`. A scene without backdrops must get exactly
-   the orders it gets today.
+2. **Trap 5 tests** in `gpui_renderer_d3d11`, on a hand-made scene with two
+   backdrops, one of them at the window's edge, drawn twice:
+   - After each frame, no shader input slot holds a copy.
+   - The debug layer reports no message of severity warning or worse. If the
+     layer is missing, the test says so in its output. It may then pass only
+     when the environment variable `CI` is set, as it is on GitHub.
 
-3. **Split layers at backdrops** the way they are split at native views.
-   Change as few lines as possible, and name them in the plan.
+3. **Example window** in `glass/screenshot-tests/examples/backdrop.rs`, run
+   with `cargo run -p glass-screenshot-tests --example backdrop`. Keep it
+   short. It shows the paragraph and the coloured rectangles, and over them:
+   - a glass bar with a solid label on it (trap 1, task 2.5), and a rounded
+     badge just outside the bar but inside its reach, painted after it
+     (trap 2, task 2.4);
+   - a small glass bubble on the bar that follows the mouse (task 2.6);
+   - a thin outline painted after each glass pane, so the person sees where
+     it is.
 
-4. **Record the new trap.** Add it to "Traps in GPUI 0.3.0" in
-   `glass/docs/architecture.md` as number 8, in the style of the others.
+   A click switches the offset between zero and 8 px. The window's title
+   says so. On other systems the example only prints that it needs Windows.
+   Use one `cfg_select!` for that (root `AGENTS.md`).
 
 ## Out of scope
-Solid rectangles (task 2.4). Backdrops on backdrops (task 2.5). Changing
-`BoundsTree` itself.
+Fixing traps 1 and 2: their mistakes will show in the example until tasks
+2.4 and 2.5. Blur, shapes, opacity, rounded corners. Counting copies (stage
+5). Other renderers.
 
 ## For the person
-Look at the three new references. In the example, with the offset on, the
-ghost of the badge inside the bar is gone. The ghost of the label stays until
-task 2.4.
+Look at the new reference before you commit. Open the example, click, and
+check that the shifted text inside the bar moves with the offset. Resize the
+window and drag it to another screen if you have one. Expect a ghost of the
+label and of the badge inside the bar while the offset is on. Tasks 2.4 and
+2.5 remove them.
 
 ## Done when
-- [ ] All new tests fail before step 2 or 3 and pass after it. "Result"
-      shows both runs.
-- [ ] `cargo nextest run --locked -p gpui -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
-      passes. Every oracle measurement is 0, 0 and 0.
-- [ ] The screenshot tests pass on GitHub.
-- [ ] `cargo fmt --all --check`, and clippy for `gpui` and
+- [ ] `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
+      passes.
+- [ ] "Result" shows that the debug-layer test ran **with** the debug layer on
+      this PC.
+- [ ] Each test is seen failing once, then the change is undone:
+      - clamping the copy area to the render target removed: the debug-layer
+        test fails;
+      - the unbind after drawing removed: the shader-input test fails.
+- [ ] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
+      the new scene.
+- [ ] `cargo run -p glass-screenshot-tests --example backdrop` opens.
+- [ ] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
       `glass-screenshot-tests`.
 - [ ] `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"`
       passes.

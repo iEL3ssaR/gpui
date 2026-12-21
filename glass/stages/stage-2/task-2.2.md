@@ -4,7 +4,7 @@
 
 ## Goal
 On Windows, each backdrop copies the part of the window behind it and draws
-that copy back, moved by its offset. The person can open a window and see it.
+that copy back, moved by its offset.
 
 ## Context
 Read the stage `README.md`, `glass/docs/architecture.md`, and task 2.1's
@@ -42,22 +42,10 @@ rectangle is clipped to its content mask.
 same time. It silently replaces the input with nothing, and a shader that
 reads nothing gets zeros. In this task that means: never read the render
 target in a shader, and unbind the copy after drawing it. Stage 3 draws
-into the copies to blur them.
+into the copies to blur them. Task 2.3 tests this.
 
-**The debug layer.** In debug builds, `directx_devices.rs` creates the device
-with `D3D11_CREATE_DEVICE_DEBUG` when it is available. It is installed on the
-person's PC (`d3d11_3SDKLayers.dll`). Its warnings can be read through
-`ID3D11InfoQueue`, cast from the device. It may be missing on GitHub.
-
-**Tests.** `crates/gpui_renderer_d3d11/src/headless.rs` has tests that draw
-hand-made scenes. `glass/screenshot-tests/src/screenshot.rs` has `capture`
-and `screenshot`.
-
-**The example.** Headless tests draw into a plain texture. Only a real window
-copies from a swap chain buffer, so the example is the only check of that
-path. `crates/gpui/examples/hello_world.rs` shows how a window is opened with
-`gpui_platform::application()`. The root `Cargo.toml` declares
-`gpui_platform` with `default-features = false`.
+**Tests.** `glass/screenshot-tests/src/screenshot.rs` has `capture` and
+`screenshot`.
 
 ## Instructions
 1. **The copy step.** Put it in a new child module,
@@ -101,67 +89,33 @@ path. `crates/gpui/examples/hello_world.rs` shows how a window is opened with
    reference as before, with the shared limits. See "How the tests prove
    things" in the stage `README.md`.
 
-6. **Screenshot tests.**
+6. **Screenshot test.**
    - `backdrop_shifted`: coloured rectangles and a line of text, and a
      backdrop over part of both with reach 16 px and offset (12, 8) px,
      painted last. The oracle paints the same content, then, in an element at
      the glass's bounds that clips its children, the same content moved by
-     the offset. Place everything on whole pixels. Until task 2.3 a backdrop
+     the offset. Place everything on whole pixels. Until task 2.4 a backdrop
      is ordered only by what it overlaps, so let the glass cover part of the
      text and not only the rectangles. Otherwise text in its reach can be
      drawn after the copy, and the test hits trap 2.
-   - `backdrop_at_window_edge`: a backdrop whose reach crosses the window's
-     edge and whose offset points outward. Compare with a reference only:
-     there is no simple oracle for the clamped pixels.
-
-7. **Trap 5 tests** in `gpui_renderer_d3d11`, on a hand-made scene with two
-   backdrops, one of them at the window's edge, drawn twice:
-   - After each frame, no shader input slot holds a copy.
-   - The debug layer reports no message of severity warning or worse. If the
-     layer is missing, the test says so in its output. It may then pass only
-     when the environment variable `CI` is set, as it is on GitHub.
-
-8. **Example window** in `glass/screenshot-tests/examples/backdrop.rs`, run
-   with `cargo run -p glass-screenshot-tests --example backdrop`. Keep it
-   short. It shows the paragraph and the coloured rectangles, and over them:
-   - a glass bar with a solid label on it (trap 1, task 2.4), and a rounded
-     badge just outside the bar but inside its reach, painted after it
-     (trap 2, task 2.3);
-   - a small glass bubble on the bar that follows the mouse (task 2.5);
-   - a thin outline painted after each glass pane, so the person sees where
-     it is.
-
-   A click switches the offset between zero and 8 px. The window's title
-   says so. On other systems the example only prints that it needs Windows.
-   Use one `cfg_select!` for that (root `AGENTS.md`).
 
 ## Out of scope
-Fixing traps 1 and 2: their mistakes will show in the example until tasks
-2.3 and 2.4. Blur, shapes, opacity, rounded corners. Counting copies (stage
-5). Other renderers.
+Fixing traps 1 and 2 (tasks 2.4 and 2.5). The window's edge test, the trap 5
+tests and the example window (task 2.3). Blur, shapes, opacity, rounded
+corners. Counting copies (stage 5). Other renderers.
 
 ## For the person
-Look at the new references before you commit. Open the example, click, and
-check that the shifted text inside the bar moves with the offset. Resize the
-window and drag it to another screen if you have one. Expect a ghost of the
-label and of the badge inside the bar while the offset is on. Tasks 2.3 and
-2.4 remove them.
+Look at the new reference before you commit.
 
 ## Done when
 - [ ] `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
       passes, and the oracle measurements for `backdrop_shifted` are 0, 0
       and 0.
-- [ ] "Result" shows that the debug-layer test ran **with** the debug layer on
-      this PC.
-- [ ] Each test is seen failing once, then the change is undone:
-      - clamping the copy area to the render target removed: the debug-layer
-        test fails;
-      - the unbind after drawing removed: the shader-input test fails;
-      - the offset ignored in the shader: `backdrop_shifted` fails.
+- [ ] With the offset ignored in the shader, `backdrop_shifted` fails. Undo
+      that change.
 - [ ] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
-      the new scenes.
-- [ ] `cargo run -p glass-screenshot-tests --example backdrop` opens, and
-      `cargo run -p gpui --example hello_world` still opens.
+      the new scene.
+- [ ] `cargo run -p gpui --example hello_world` still opens.
 - [ ] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
       `glass-screenshot-tests`.
 - [ ] `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"`

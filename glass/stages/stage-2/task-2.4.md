@@ -1,95 +1,98 @@
-# Task 2.4: Solid rectangles on top, and the proof that nothing changes
+# Task 2.4: The drawing order includes the reach and layers
 
 **Plan review needed:** yes
 
 ## Goal
-A solid rectangle painted on top of the glass is no longer in its copy.
-Tests prove that a backdrop that draws its copy back unchanged gives a
-picture identical to one without it, in every case this stage knows of.
+A backdrop is drawn after everything painted before it that lies in the area
+it reads, and before everything painted after it in that area. That holds
+inside layers too.
 
 ## Context
-Read the stage `README.md`, trap 1 in `glass/docs/architecture.md`, and the
-"Result" of tasks 2.2 and 2.3.
+Read the stage `README.md`, trap 2 in `glass/docs/architecture.md`, and the
+"Result" of tasks 2.1 and 2.2.
 
-**How solid rectangles are drawn** (`crates/gpui_renderer_d3d11/`):
-- `D3D11Renderer::render` calls `draw_opaque_quads(scene.quads.len())` before
-  the first batch. `OpaqueQuadPipeline::draw` draws every quad, last first:
-  it sets the batch start to `quad_count - 1`, and `opaque_quad_vertex` in
-  `shaders.hlsl` counts down from there. It keeps only solid rectangles
-  (`is_opaque_rectangle`) and writes their depth.
-- `quad_vertex` skips solid rectangles, so the quad batches never draw
-  them. They are drawn **only** in that first pass.
-- Every later batch tests depth with `D3D11_COMPARISON_GREATER` at
-  `quad_depth(quad_cursor, ...)`, so a solid rectangle that comes later hides
-  it.
+**How an item gets its order** (`crates/gpui/src/bounds_tree.rs`):
+`BoundsTree::insert(bounds, kind, max_shared_kind)` looks for the highest
+order among stored bounds that overlap `bounds`, gives the new item that
+order or one more, and then **stores the same bounds**. Overlap is the only
+thing it looks at.
 
-So a solid rectangle painted on top of the glass is already in the picture
-when the glass copies it: **trap 1**. A copy drawn back unchanged hides that,
-because the depth test also keeps the glass from drawing over that rectangle.
-Only a shifted copy shows it.
+**Where the scene calls it** (`crates/gpui/src/scene.rs`):
+`Scene::try_insert_primitive` uses `primitive.clipped_bounds()` three times: to
+drop invisible items, to grow `layer.bounds`, and for `BoundsTree::insert`.
+`Scene::insert_layer_part` does the same for each part of a layer.
 
-**Where to split.** `scene.quads` is sorted by order, and at a shared order
-quads are drawn before backdrops. The solid rectangles that belong before a
-backdrop are therefore the quads with an order up to the backdrop's.
-`partition_point` on `scene.quads` finds them.
+**Trap 2 has two directions**, because the backdrop reads its reach too:
+- An item painted **after** the backdrop that lies only in its reach overlaps
+  nothing of the backdrop's own bounds. It can get a lower order, be drawn
+  first, and end up in the copy.
+- An item painted **before** the backdrop that lies only in its reach can have
+  a higher order than anything the backdrop overlaps, for example a rounded
+  rectangle on top of text. It is then drawn after the copy, and is missing
+  from it.
 
-**Depth range.** The render loop narrows the viewport's depth range for every
-batch that is not quads. The solid rectangle pass needs the full range.
+**Layers are a trap the architecture does not list.** `Scene::push_layer` and
+`Scene::pop_layer` give every item in a layer one draw order, and items of one
+order are drawn by kind, not in the order they were painted. Because the
+backdrop kind is drawn last, a backdrop in a layer would be drawn after items
+painted after it in the same layer, and would copy them.
+`Scene::insert_layer_around_native_views` solves the same problem for native
+views: it inserts the layer in parts, split at each native view. GPUI paints
+text lines in layers (`text_system/line.rs`), and anyone can call the public
+`Window::paint_layer`.
+
+**Solid rectangles are still drawn first** (trap 1, task 2.5). In this task's
+tests, use rounded or translucent rectangles and text, never solid
+rectangles, or the tests fail for the wrong reason.
 
 ## Instructions
-1. **Test first.** `backdrop_under_solid_rectangle`, with an oracle (task
-   2.2): a solid rectangle painted after the glass covers part of it, and a
-   second solid rectangle painted before the glass lies under it. Reach
-   16 px, offset (12, 8) px. See it fail: the shifted copy shows a ghost of
-   the rectangle on top.
+1. **Tests first.** Write each test below and see it fail before changing
+   the scene.
+   - Unit tests in `crates/gpui/src/scene/glass_backdrop.rs`:
+     - an item painted after a backdrop, only in its reach, comes after it in
+       `batches()`;
+     - an item painted before a backdrop, only in its reach, with a higher
+       order than what the backdrop overlaps, comes before it;
+     - in one layer, a rounded rectangle painted after a backdrop comes after
+       it.
+   - Screenshot tests with an oracle (task 2.2), all with reach 16 px and
+     offset (12, 8) px, placed so the shifted copy would show the mistake:
+     - `backdrop_reach_after`: a rounded rectangle painted after the glass,
+       in its reach, above and to the left of it;
+     - `backdrop_reach_before`: a rounded rectangle painted before the glass,
+       in its reach, on top of text, so that its order is higher than the
+       glass's;
+     - `backdrop_in_layer`: inside one `Window::paint_layer`, the glass and
+       then a rounded rectangle on it.
 
-2. **Draw solid rectangles in parts.** Before the first batch, draw the solid
-   rectangles up to the first backdrops batch. After each backdrops batch,
-   draw those up to the next one, or up to the end. A scene without
-   backdrops is one part, exactly as today. Give `OpaqueQuadPipeline::draw` a
-   range instead of a count. Keep the code that finds the parts in the glass
-   module, and the lines added to `directx_renderer.rs` few.
+2. **Order by the area read.** For a backdrop, use the area it reads (task
+   2.1) instead of its clipped bounds, both to find what it overlaps and to
+   store it. Keep the clipped bounds to decide whether it is visible at all.
+   Do not change `bounds_tree.rs`. A scene without backdrops must get exactly
+   the orders it gets today.
 
-3. **Prove that an unchanged copy changes nothing.** One test per case. Each
-   draws the scene with backdrops at offset zero, and an oracle that is the
-   same scene without them, and demands identical pixels:
-   - the paragraph, with glass over the text. Also compare with
-     `paragraph.png`;
-   - the rectangles, with glass over the rounded corners. Also compare with
-     `rectangles.png`;
-   - glass partly outside the window;
-   - glass in a parent that clips it;
-   - text and a solid rectangle painted on the glass;
-   - glass inside `Window::paint_layer`;
-   - glass in a cached view, on the second frame, after the view was reused
-     (trap 3). Assert that the view did not render again.
+3. **Split layers at backdrops** the way they are split at native views.
+   Change as few lines as possible, and name them in the plan.
 
-   Use 1x for some and 2x for others, and say which in "Result".
-
-4. **Trap 3 with a shifted copy.** The cached view from step 3 again, with
-   offset (12, 8) px. The second frame must match its oracle. Task 2.1 proved
-   that the backdrop survives a replay. This proves it is still drawn right
-   after one.
+4. **Record the new trap.** Add it to "Traps in GPUI 0.3.0" in
+   `glass/docs/architecture.md` as number 8, in the style of the others.
 
 ## Out of scope
-Backdrops on backdrops (task 2.5). The wgpu and Metal renderers have a
-similar first pass for solid rectangles, but they do not draw backdrops.
+Solid rectangles (task 2.5). Backdrops on backdrops (task 2.6). Changing
+`BoundsTree` itself.
 
 ## For the person
-In the example, with the offset on, the ghost of the label inside the bar is
-gone. With the offset off, the glass should be invisible.
+Look at the three new references. In the example, with the offset on, the
+ghost of the badge inside the bar is gone. The ghost of the label stays until
+task 2.5.
 
 ## Done when
-- [ ] `backdrop_under_solid_rectangle` fails before step 2 and passes after.
-      "Result" shows both runs.
-- [ ] Every test in step 3 measures 0, 0 and 0 against its oracle. The first
-      two also measure 0, 0 and 0 against their saved references on this PC.
-- [ ] With the draw shader temporarily adding 1/255 to red, the step 3 tests
-      fail. Undo that change.
-- [ ] `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
-      passes, including the existing `headless_renderer_` tests.
-- [ ] The screenshot tests pass on GitHub. "Result" gives the WARP numbers.
-- [ ] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
+- [ ] All new tests fail before step 2 or 3 and pass after it. "Result"
+      shows both runs.
+- [ ] `cargo nextest run --locked -p gpui -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
+      passes. Every oracle measurement is 0, 0 and 0.
+- [ ] The screenshot tests pass on GitHub.
+- [ ] `cargo fmt --all --check`, and clippy for `gpui` and
       `glass-screenshot-tests`.
 - [ ] `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"`
       passes.

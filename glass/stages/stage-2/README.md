@@ -6,7 +6,7 @@ order. Nothing is blurred or bent yet.
 
 **Done when:**
 - A backdrop that draws its copy back unchanged gives a picture identical to
-  one without it, in every case in task 2.4.
+  one without it, in every case in task 2.5.
 - A backdrop that draws its copy shifted by a few pixels shows exactly what
   was drawn before it and nothing drawn after it. That includes solid
   rectangles on top of it (trap 1), items just outside it (trap 2), cached
@@ -19,10 +19,11 @@ Do the tasks in order. Every task needs a plan review.
 | Task | What | Traps |
 |---|---|---|
 | [2.1](task-2.1.md) | A backdrop item in the scene. It draws nothing yet | 3 |
-| [2.2](task-2.2.md) | Copy and draw back on Windows, and an example window | 5 |
-| [2.3](task-2.3.md) | The drawing order includes the reach and layers | 2, and layers |
-| [2.4](task-2.4.md) | Solid rectangles on top, and the proof that nothing changes | 1 |
-| [2.5](task-2.5.md) | Glass on glass | |
+| [2.2](task-2.2.md) | Copy and draw back on Windows | |
+| [2.3](task-2.3.md) | Edges, safety and the example window | 5 |
+| [2.4](task-2.4.md) | The drawing order includes the reach and layers | 2, and layers |
+| [2.5](task-2.5.md) | Solid rectangles on top, and the proof that nothing changes | 1 |
+| [2.6](task-2.6.md) | Glass on glass | |
 
 ## What changed from the outline in `roadmap.md`
 
@@ -39,14 +40,14 @@ The outline fixed the drawing order (2.2, 2.3) before anything was copied
   back only inside the glass, never in the reach around it.
 
 Each trap is therefore tested with a copy drawn **shifted** by a few pixels.
-That needs copying first. So 2.2 now copies, and 2.3 and 2.4 fix the traps.
-Each fix starts with a test that fails, as the root `AGENTS.md` asks. Task 2.4
+That needs copying first. So 2.2 now copies, and 2.4 and 2.5 fix the traps.
+Each fix starts with a test that fails, as the root `AGENTS.md` asks. Task 2.5
 still proves that an unchanged copy changes nothing, now with every trap
 fixed.
 
 The outline's step "stop solid rectangles from being drawn too early" moved
-from 2.3 to 2.4 for the same reason. The source also shows a trap the
-architecture did not list: **layers** (see 2.3).
+from 2.3 to 2.5 for the same reason. The source also shows a trap the
+architecture did not list: **layers** (see 2.4).
 
 ## How the tests prove things
 

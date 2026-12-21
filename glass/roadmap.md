@@ -32,9 +32,10 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | DONE |
 | [2.1 A backdrop in the scene](stages/stage-2/task-2.1.md) | TODO |
 | [2.2 Copy and draw back on Windows](stages/stage-2/task-2.2.md) | TODO |
-| [2.3 The drawing order includes the reach and layers](stages/stage-2/task-2.3.md) | TODO |
-| [2.4 Solid rectangles on top, and the proof that nothing changes](stages/stage-2/task-2.4.md) | TODO |
-| [2.5 Glass on glass](stages/stage-2/task-2.5.md) | TODO |
+| [2.3 Edges, safety and the example window](stages/stage-2/task-2.3.md) | TODO |
+| [2.4 The drawing order includes the reach and layers](stages/stage-2/task-2.4.md) | TODO |
+| [2.5 Solid rectangles on top, and the proof that nothing changes](stages/stage-2/task-2.5.md) | TODO |
+| [2.6 Glass on glass](stages/stage-2/task-2.6.md) | TODO |
 
 ## Outline of the later stages
 
@@ -87,6 +88,6 @@ because the drawing-order traps only show once a copy is drawn shifted. See
   shader decides both. The offset from task 2.1 stays a test-only setting.
 - **Stage 5:** stage 2 copies every backdrop in every frame. The copy step is
   the one place to return a kept copy. Backdrops in one batch never overlap
-  each other's area read (task 2.5), so they may be copied together.
+  each other's area read (task 2.6), so they may be copied together.
 - **Stage 6:** GPUI's renderer code changed a lot right after 0.3.0, so expect
   conflicts. Consider proposing the backdrop to GPUI.
