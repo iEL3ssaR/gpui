@@ -37,11 +37,17 @@ backdrop are therefore the quads with an order up to the backdrop's.
 batch that is not quads. The solid rectangle pass needs the full range.
 
 ## Instructions
-1. **Test first.** `backdrop_under_solid_rectangle`, with an oracle (task
-   2.2): a solid rectangle painted after the glass covers part of it, and a
-   second solid rectangle painted before the glass lies under it. Reach
-   16 px, offset (12, 8) px. See it fail: the shifted copy shows a ghost of
-   the rectangle on top.
+1. **Test first.** `backdrop_under_solid_rectangle`, with an oracle ("How to
+   build the oracle" in the stage `README.md`): a solid rectangle painted
+   after the glass covers part of it, and a second solid rectangle painted
+   before the glass lies under it. Reach 16 px, offset (12, 8) px. See it
+   fail: the shifted copy shows a ghost of the rectangle on top.
+
+   The before capture holds the rectangle under the glass and **not** the one
+   on top. The page capture holds both. Take the one on top from the page with
+   the helper from task 2.4, and place it where that helper's check holds. Its
+   ghost must not be hidden: part of the glass 12 px right of it and 8 px
+   below it stays uncovered.
 
 2. **Draw solid rectangles in parts.** Before the first batch, draw the solid
    rectangles up to the first backdrops batch. After each backdrops batch,
@@ -51,8 +57,9 @@ batch that is not quads. The solid rectangle pass needs the full range.
    module, and the lines added to `directx_renderer.rs` few.
 
 3. **Prove that an unchanged copy changes nothing.** One test per case. Each
-   draws the scene with backdrops at offset zero, and an oracle that is the
-   same scene without them, and demands identical pixels:
+   draws the scene with backdrops at offset zero. The oracle is a plain
+   capture of the same scene without them, with no pixels moved. It demands
+   identical pixels:
    - the paragraph, with glass over the text. Also compare with
      `paragraph.png`;
    - the rectangles, with glass over the rounded corners. Also compare with
@@ -67,7 +74,9 @@ batch that is not quads. The solid rectangle pass needs the full range.
    Use 1x for some and 2x for others, and say which in "Result".
 
 4. **Trap 3 with a shifted copy.** The cached view from step 3 again, with
-   offset (12, 8) px. The second frame must match its oracle. Task 2.1 proved
+   offset (12, 8) px. The second frame must match its oracle, built as in
+   step 1: the before capture holds everything painted before the glass,
+   inside and outside the cached view, and nothing after it. Task 2.1 proved
    that the backdrop survives a replay. This proves it is still drawn right
    after one.
 

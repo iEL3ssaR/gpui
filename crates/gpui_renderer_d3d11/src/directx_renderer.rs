@@ -1,3 +1,5 @@
+mod glass_backdrop;
+
 use std::{
     ops::Range,
     slice,
@@ -132,6 +134,7 @@ pub(crate) struct DirectXRendererDevices {
 }
 
 struct DirectXResources {
+    backdrop_scratch: Option<glass_backdrop::Scratch>,
     // Direct3D rendering objects
     /// `None` for offscreen renderers, which draw into a plain texture.
     swap_chain: Option<IDXGISwapChain1>,
@@ -145,6 +148,7 @@ struct DirectXResources {
 }
 
 struct DirectXRenderPipelines {
+    backdrop_pipeline: PipelineState<glass_backdrop::Instance>,
     shadow_pipeline: PipelineState<Shadow>,
     quad_pipeline: PipelineState<Quad>,
     opaque_quad_pipeline: OpaqueQuadPipeline,
@@ -483,6 +487,7 @@ impl D3D11Renderer {
     /// [`render_to_image`](Self::render_to_image) (which reads the target back
     /// instead), so the two cannot drift.
     pub(crate) fn render(&mut self, scene: &Scene, clear_color: [f32; 4]) -> Result<()> {
+        self.release_unused_backdrop(scene);
         let depth_scale = quad_depth_scale(scene.quads.len());
         self.pre_draw(&clear_color, depth_scale)?;
         self.upload_scene_buffers(scene)?;
@@ -546,8 +551,7 @@ impl D3D11Renderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
-                // Backdrops are recorded in the scene but do not draw yet.
-                PrimitiveBatch::Backdrops(_) => Ok(()),
+                PrimitiveBatch::Backdrops(range) => self.draw_backdrops(&scene.backdrops[range]),
             }
             .with_context(|| {
                 format!(
@@ -705,6 +709,7 @@ impl D3D11Renderer {
         let resources = self.resources.as_mut().context("resources missing")?;
         resources.render_target.take();
         resources.render_target_view.take();
+        resources.backdrop_scratch.take();
 
         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
         // The app might have moved to a monitor that's attached to a different graphics device.
@@ -1054,6 +1059,7 @@ impl DirectXResources {
         set_rasterizer_state(&devices.device, &devices.device_context)?;
 
         Ok(Self {
+            backdrop_scratch: None,
             swap_chain,
             render_target: Some(render_target),
             render_target_view,
@@ -1142,6 +1148,7 @@ impl DirectXRenderPipelines {
         let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
 
         Ok(Self {
+            backdrop_pipeline: glass_backdrop::pipeline(device)?,
             shadow_pipeline,
             quad_pipeline,
             opaque_quad_pipeline,
@@ -1910,6 +1917,7 @@ pub(crate) mod shader_resources {
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
     pub(crate) enum ShaderModule {
+        GlassBackdrop,
         Quad,
         OpaqueQuad,
         Shadow,
@@ -1934,6 +1942,12 @@ pub(crate) mod shader_resources {
 
     pub(crate) fn shader_bytes(module: ShaderModule, stage: ShaderStage) -> Result<&'static [u8]> {
         let bytes: &'static [u8] = match (module, stage) {
+            (ShaderModule::GlassBackdrop, ShaderStage::Vertex) => {
+                compiled_shader!("glass_backdrop_vs")
+            }
+            (ShaderModule::GlassBackdrop, ShaderStage::Fragment) => {
+                compiled_shader!("glass_backdrop_ps")
+            }
             (ShaderModule::Quad, ShaderStage::Vertex) => compiled_shader!("quad_vs"),
             (ShaderModule::Quad, ShaderStage::Fragment) => compiled_shader!("quad_ps"),
             (ShaderModule::OpaqueQuad, ShaderStage::Vertex) => compiled_shader!("opaque_quad_vs"),

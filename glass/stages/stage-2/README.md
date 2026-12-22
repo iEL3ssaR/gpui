@@ -55,18 +55,57 @@ Two kinds of comparison, both in `glass/screenshot-tests`:
 
 - **Against a saved reference**, as in stage 1. The person approves each new
   image once.
-- **Against an oracle scene.** The test draws a second scene without
-  backdrops that paints what the right answer must be. For a shifted copy,
-  that is the content behind the glass painted again, moved by the same
-  offset and clipped to the glass. For an unchanged copy, it is the same scene
-  without the backdrop. Both pictures come from the same device in the same
-  run, so they must match exactly, with no tolerance. The oracle does not
-  depend on the code
-  under test, so a trap test fails before its fix without anyone writing an
-  image by hand.
+- **Against an oracle.** The test builds the right answer from captures of
+  the scene without backdrops, using `screenshot_with_oracle`. All pictures
+  come from the same device in the same run, so they must match exactly, with
+  no tolerance. The oracle does not depend on the code under test, so a trap
+  test fails before its fix without anyone writing an image by hand.
 
 The shift is a test-only setting (task 2.1). Real glass gets its look from
 the shader in stage 4.
+
+### How to build the oracle
+
+`OracleViews::capture` captures any view in the test's window. `shift_pixels`
+in `glass/screenshot-tests/src/oracle.rs` moves captured pixels into the
+glass. The test never paints moved content a second time: WARP, which GitHub
+uses, then gives slightly different pixels where an edge cuts through a letter
+(task 2.2).
+
+**For an unchanged copy**, the oracle is a capture of the same scene without
+backdrops. Nothing is moved.
+
+**For a shifted copy:**
+
+1. Capture **before**: only what is painted before the glass.
+2. Capture the **page**: the whole scene without backdrops, including what is
+   painted after the glass. If the glass is painted last, this is the same
+   picture as before.
+3. Start from the page. Replace the glass rectangle with `shift_pixels`,
+   reading from before.
+4. If something is painted on top of the glass, take the part of its rectangle
+   that lies in the glass from the page again. That is only right if the
+   pixels under it are the same with and without the shift. The test must
+   check this first, by comparing that rectangle in before with the result of
+   step 3.
+5. With several panes, handle them in painting order. Each pane reads from a
+   copy of the expected picture as it was just before that pane. Things on top
+   of a pane are added after that pane and before the next one. That copy too
+   may hold only what is painted before that pane. So if anything is painted
+   after a later pane, do not start from the whole page: start from a capture
+   without that item, and take the item from the page at the very end.
+
+**Never read the moved pixels from the page if anything is painted after the
+glass.** The later item would then be moved into the oracle too, exactly like
+the ghost that the test must catch, and the test would pass. In task 2.2 this
+was tried: the oracle measured 0, 0 and 0 with the ghost in the picture. A new
+test has no approved reference yet, so nothing else would catch it. Say in
+each plan what every capture contains. The architect checks it in each review.
+
+The rectangle and the offset are written in the test, in **device** pixels. At
+2x they are twice the values in the view. Reading outside the image is an
+error. Give everything that could leave a ghost a colour that differs clearly
+from what the glass should show there.
 
 ## Copying and drawing stay apart
 
