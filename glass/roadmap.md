@@ -30,7 +30,7 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [1.2 Real text in tests](stages/stage-1/task-1.2.md) | DONE |
 | [1.3 Compare screenshots](stages/stage-1/task-1.3.md) | DONE |
 | [1.4 Screenshots on GitHub](stages/stage-1/task-1.4.md) | DONE |
-| [2.1 A backdrop in the scene](stages/stage-2/task-2.1.md) | TODO |
+| [2.1 A backdrop in the scene](stages/stage-2/task-2.1.md) | DONE |
 | [2.2 Copy and draw back on Windows](stages/stage-2/task-2.2.md) | TODO |
 | [2.3 Edges, safety and the example window](stages/stage-2/task-2.3.md) | TODO |
 | [2.4 The drawing order includes the reach and layers](stages/stage-2/task-2.4.md) | TODO |

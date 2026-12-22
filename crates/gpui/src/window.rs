@@ -71,6 +71,7 @@ use std::{
 use uuid::Uuid;
 
 pub(crate) mod a11y;
+mod glass_backdrop;
 mod native_view;
 mod prompts;
 

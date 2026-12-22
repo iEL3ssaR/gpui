@@ -1562,6 +1562,8 @@ impl WgpuRendererCore {
                     PrimitiveBatch::Surfaces(_surfaces) => {}
                     // Native views are only composited by the Metal renderer.
                     PrimitiveBatch::NativeViews(_) => {}
+                    // This renderer does not draw backdrops yet.
+                    PrimitiveBatch::Backdrops(_) => {}
                 }
             }
             if let Some(queries) = queries {

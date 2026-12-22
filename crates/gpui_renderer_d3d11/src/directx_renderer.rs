@@ -546,6 +546,8 @@ impl D3D11Renderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
+                // Backdrops are recorded in the scene but do not draw yet.
+                PrimitiveBatch::Backdrops(_) => Ok(()),
             }
             .with_context(|| {
                 format!(

@@ -50,9 +50,19 @@ pub fn screenshot(
     scale: f32,
     view: impl Render + 'static,
 ) -> Result<()> {
+    screenshot_against(name, name, size, scale, view)
+}
+
+pub fn screenshot_against(
+    name: &str,
+    reference_name: &str,
+    size: Size<Pixels>,
+    scale: f32,
+    view: impl Render + 'static,
+) -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let references = root.join("references");
-    let path = references.join(format!("{name}.png"));
+    let path = references.join(format!("{reference_name}.png"));
     let workspace = root.ancestors().nth(2).context("missing workspace root")?;
     let output = workspace.join("target").join("glass-screenshots");
     let actual_path = output.join(format!("{name}-actual.png"));
@@ -99,7 +109,7 @@ pub fn screenshot(
         actual_path.display(),
         diff_path.display()
     );
-    if env::var("GLASS_UPDATE_REFERENCES").as_deref() == Ok("1") {
+    if name == reference_name && env::var("GLASS_UPDATE_REFERENCES").as_deref() == Ok("1") {
         fs::create_dir_all(references)?;
         actual.save(&path)?;
         bail!(
