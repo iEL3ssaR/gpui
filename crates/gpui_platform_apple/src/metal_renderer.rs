@@ -822,6 +822,8 @@ impl MetalRenderer {
                     self.draw_native_views(range, instance_bindings, &command_encoder)
                 }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
+                // This renderer does not draw backdrops yet.
+                PrimitiveBatch::Backdrops(_) => {}
             }
         }
 

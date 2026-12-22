@@ -38,3 +38,11 @@ jobs:
           name: glass-screenshots
           path: target/glass-screenshots/
           retention-days: 7
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # runtime_shaders checks the same Rust batch loop without needing the offline Metal tools.
+      - run: cargo check --locked -p gpui_platform_apple --all-targets --features runtime_shaders
