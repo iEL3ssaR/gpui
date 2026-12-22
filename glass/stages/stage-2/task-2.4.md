@@ -55,15 +55,24 @@ rectangles, or the tests fail for the wrong reason.
        order than what the backdrop overlaps, comes before it;
      - in one layer, a rounded rectangle painted after a backdrop comes after
        it.
-   - Screenshot tests with an oracle (task 2.2), all with reach 16 px and
-     offset (12, 8) px, placed so the shifted copy would show the mistake:
+   - Screenshot tests with an oracle ("How to build the oracle" in the stage
+     `README.md`), all with reach 16 px and offset (12, 8) px, placed so the
+     shifted copy would show the mistake:
      - `backdrop_reach_after`: a rounded rectangle painted after the glass,
-       in its reach, above and to the left of it;
+       in its reach, above and to the left of it. It is in the page capture
+       and **not** in the before capture. The glass shows only what lies up
+       to 12 px to its left and 8 px above it, so part of the rectangle must
+       be that close;
      - `backdrop_reach_before`: a rounded rectangle painted before the glass,
        in its reach, on top of text, so that its order is higher than the
-       glass's;
+       glass's. It **is** in the before capture, and must be just as close.
+       The glass is painted last, so before and page are the same;
      - `backdrop_in_layer`: inside one `Window::paint_layer`, the glass and
-       then a rounded rectangle on it.
+       then a rounded rectangle on it. The rectangle is in the page capture
+       and **not** in the before capture. Place it where the pixels under it
+       are the same with and without the shift, and check that in the test
+       (step 4 of the oracle). Tasks 2.5 and 2.6 need the same step, so make
+       it a small helper next to `shift_pixels`.
 
 2. **Order by the area read.** For a backdrop, use the area it reads (task
    2.1) instead of its clipped bounds, both to find what it overlaps and to

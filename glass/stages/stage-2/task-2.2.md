@@ -113,7 +113,7 @@ Look at the new reference before you commit.
       and 0.
 - [x] With the offset ignored in the shader, `backdrop_shifted` fails. Undo
       that change.
-- [ ] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
+- [x] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
       the new scene.
 - [x] `cargo run -p gpui --example hello_world` still opens.
 - [x] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
@@ -637,9 +637,22 @@ I ran the following checks without the override.
 | `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"` | 804 passed, 3 skipped. |
 | `git diff --check` | Exit 0. |
 
-**GitHub is pending.** These changes are local and uncommitted. The GitHub
-checkbox remains open until CI runs the revised test and reports its WARP
-measurements.
+#### GitHub WARP results
+
+On 2026-12-22, GitHub ran
+`cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`
+on Microsoft Basic Render Driver (WARP, Direct3D feature level 11.1).
+Nextest run `5bd82dd0-fc9a-4084-a7fb-16070fb9f838` reported **10 passed,
+0 skipped**. The revised oracle matched every pixel, and all measurements
+matched the local WARP run.
+
+| Comparison | Max channel difference | Changed pixels | Pixels over 2 |
+|---|---:|---:|---:|
+| `backdrop_shifted` against the oracle | 0 | 0 | 0 |
+| `backdrop_shifted` against its saved reference | 1 | 306 | 0 |
+| `paragraph` against `paragraph.png` | 1 | 6318 | 0 |
+| `paragraph_with_backdrop` against `paragraph.png` | 1 | 6318 | 0 |
+| `rectangles` against its saved reference | 1 | 100 | 0 |
 
 ### Original implementation
 

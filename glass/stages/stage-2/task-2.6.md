@@ -38,16 +38,28 @@ order, or together.
 3. **Say it in the code.** Document on `PrimitiveBatch::Backdrops` that the
    backdrops of one batch never overlap each other's area read.
 
-4. **Screenshot tests with an oracle** (task 2.2):
+4. **Screenshot tests with an oracle** ("How to build the oracle" in the stage
+   `README.md`, step 5 for several panes):
    - `glass_on_glass`: the paragraph, a glass bar with offset (12, 8) px and a
      line of text on it, and a glass bubble on the bar with offset
-     (−6, 10) px. The oracle draws the bubble's area as the oracle of
-     everything under it, moved by the bubble's offset. Build that from the
-     bar's oracle, not by hand.
+     (−6, 10) px. Build the oracle in painting order:
+     1. The before capture holds only the paragraph. The page capture also
+        holds the line of text. Neither holds glass. Nothing is painted after
+        the bubble, so starting from the page is safe here.
+     2. Start from the page and move the bar's pixels, reading from before.
+     3. Take the line of text from the page with the helper from task 2.4.
+        Place the text where that helper's check holds, for example on a part
+        of the bar that shows no letters of the paragraph with or without the
+        shift.
+     4. Copy the expected picture as it is now. Move the bubble's pixels,
+        reading from that copy. It holds the bar and its text, because both
+        are painted before the bubble. Let the bubble show part of the text.
    - `glass_stack`: three backdrops, each partly on the one before, with
-     different offsets.
-   - `glass_on_glass_unchanged`: the same as `glass_on_glass`, at offset zero,
-     against the scene without backdrops. Identical pixels.
+     different offsets. Repeat step 4 above for each one, with a new copy
+     every time.
+   - `glass_on_glass_unchanged`: the same as `glass_on_glass`, at offset zero.
+     The oracle is a plain capture of the scene without backdrops, with no
+     pixels moved. Identical pixels.
 
 5. **Trap 5 again.** Add a stack of three to the scene of the debug-layer and
    shader-input tests from task 2.3.

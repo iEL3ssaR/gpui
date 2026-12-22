@@ -38,8 +38,11 @@ path. `crates/gpui/examples/hello_world.rs` shows how a window is opened with
 ## Instructions
 1. **Screenshot test.**
    - `backdrop_at_window_edge`: a backdrop whose reach crosses the window's
-     edge and whose offset points outward. Compare with a reference only:
-     there is no simple oracle for the clamped pixels.
+     edge and whose offset points inward, away from that edge, so that it
+     reads pixels from beyond the edge. For example, glass in the top left
+     corner with offset (12, 8) px. Compare with a reference only: the oracle
+     (stage `README.md`) cannot build clamped pixels, because `shift_pixels`
+     refuses to read outside the image.
 
 2. **Trap 5 tests** in `gpui_renderer_d3d11`, on a hand-made scene with two
    backdrops, one of them at the window's edge, drawn twice:
