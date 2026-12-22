@@ -1,6 +1,7 @@
 use anyhow::Result;
 use gpui::{FontWeight, Window, canvas, div, point, prelude::*, px, rgb, size};
 
+use crate::oracle::shift_pixels;
 use crate::screenshot::{FAMILY, screenshot, screenshot_against, screenshot_with_oracle};
 
 struct Rectangles;
@@ -101,11 +102,9 @@ fn paragraph_with_backdrop() -> Result<()> {
     )
 }
 
-struct Shifted {
-    oracle: bool,
-}
+struct BeforeGlass;
 
-impl Shifted {
+impl BeforeGlass {
     fn content() -> gpui::Div {
         div()
             .absolute()
@@ -154,6 +153,14 @@ impl Shifted {
     }
 }
 
+impl Render for BeforeGlass {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(Self::content())
+    }
+}
+
+struct Shifted;
+
 impl Render for Shifted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let origin = point(px(112.), px(60.));
@@ -163,15 +170,8 @@ impl Render for Shifted {
             .left(origin.x)
             .top(origin.y)
             .w(px(224.))
-            .h(px(72.));
-        let overlay = if self.oracle {
-            glass.overflow_hidden().child(
-                Self::content()
-                    .left(offset.x - origin.x)
-                    .top(offset.y - origin.y),
-            )
-        } else {
-            glass.child(
+            .h(px(72.))
+            .child(
                 canvas(
                     |_, _, _| (),
                     move |bounds, (), window, _| {
@@ -179,9 +179,8 @@ impl Render for Shifted {
                     },
                 )
                 .size_full(),
-            )
-        };
-        div().size_full().child(Self::content()).child(overlay)
+            );
+        div().size_full().child(BeforeGlass::content()).child(glass)
     }
 }
 
@@ -191,7 +190,13 @@ fn backdrop_shifted() -> Result<()> {
         "backdrop_shifted",
         size(px(416.), px(192.)),
         1.,
-        Shifted { oracle: false },
-        Shifted { oracle: true },
+        Shifted,
+        |views| {
+            let before = views.capture(BeforeGlass)?;
+            // Glass is painted last, so this also supplies the pixels outside it.
+            let mut expected = before.clone();
+            shift_pixels(&mut expected, &before, 112..336, 60..132, (12, 8));
+            Ok(expected)
+        },
     )
 }

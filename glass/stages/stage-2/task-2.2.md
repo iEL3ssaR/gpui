@@ -284,7 +284,162 @@ step. Compare texture handles as in `headless_renderer_reuses_target_for_same_si
 All other implementation work is in the two new renderer files and
 `glass/screenshot-tests`.
 
+### WARP difference
+
+I compared all 79,872 RGBA pixels in the 416 × 192 GitHub PNGs in
+`target/glass-ci/`. These are the only differences and exactly the four
+pink pixels in the diff. Coordinates start at (0, 0) in the top left.
+Alpha is 255 throughout this table.
+
+| Destination | Source after subtracting (12, 8) | Source and actual RGB | Oracle RGB | Oracle minus actual RGB |
+|---|---|---|---|---|
+| (112, 93) | (100, 85) | 54, 197, 172 | 56, 197, 173 | +2, 0, +1 |
+| (113, 93) | (101, 85) | 54, 197, 172 | 55, 197, 172 | +1, 0, 0 |
+| (112, 99) | (100, 91) | 54, 197, 172 | 56, 197, 173 | +2, 0, +1 |
+| (113, 99) | (101, 91) | 54, 197, 172 | 55, 197, 172 | +1, 0, 0 |
+
+**The copy is correct at all four pixels.** The glass covers x = 112…335
+and y = 60…131. Its first 12 columns read x = 100…111, which remain
+visible outside the glass. I compared that whole 12 × 72 strip with
+its source in the same WARP frame. The actual matched all 864 pixels.
+The oracle differed at the four above. All four source pixels are plain
+teal (`#36c5ac`) in both images. Separately, the WARP actual compared
+with the saved local PNG measures **1, 306, 0**. That comparison would
+pass, but the **2, 4, 0** oracle failure stops the test first.
+
+**Why the oracle differs.** The left clip edge cuts through the shifted
+“f” in “ferry”. Both pairs lie immediately below the right ends of its
+hook and crossbar. In both images, the two pixels directly above each
+pair are white and partially covered teal (194, 237, 230), respectively.
+The oracle adds a trace of that same white coverage one row lower.
+
+`glass_backdrop_fragment` uses integer `Load` on already drawn pixels.
+The oracle in `scenes.rs` draws the glyph again with a different position
+and clip. In `shaders.hlsl`, `monochrome_sprite_vertex` supplies
+`SV_ClipDistance` and interpolated atlas coordinates. The fragment shader
+samples the glyph with a linear filter, corrects the coverage for gamma
+and blends white over teal. A small change in the interpolated vertical
+coordinate on the clipped sprite explains this pattern. As a numerical
+check, giving the row above a weight of 1/256 with glyph coverages 255/255
+and 128/255, then applying the headless gamma 1.8 correction and blending,
+predicts both observed RGB triples after rounding. This is a model of the
+difference. The PNGs establish which draw differs, but cannot identify
+the precise rounding step inside WARP. I did not reproduce WARP locally.
+
+**Options for the architect.** Both keep the zero-difference rule and
+the separate saved-reference check. Neither has been tried.
+
+1. **Build the expected image from an unshifted capture.** Render the
+   content once without glass on the same device. On the CPU, use the
+   original image as an immutable source and replace just the glass
+   rectangle in a duplicate with pixels from (x − 12, y − 8). Use the
+   test's known rectangle and shift independently of the renderer.
+   This keeps the current scene and PNG and catches even one changed
+   channel, a wrong shift, missing text in the copy or a misplaced edge
+   wherever the source differs. It can miss a glyph or layout error
+   shared by both base renders. It also stops exercising GPUI's clipped
+   text redraw in the oracle. This requires changing the oracle design
+   in instruction 6.
+2. **Move the left edge into a gap between glyphs.** For example, try
+   x = 104 and width 232, keeping the right edge at 336. The shifted
+   left edge would read x = 92, in the measured blank columns 88…94
+   before the “f”. This keeps the two GPUI views and checks the shift,
+   rectangle edges, text inclusion and exact colors. It could miss a
+   clipping error confined to the original cut through the “f”. A
+   one-pixel boundary error over uniform teal can be invisible, and
+   another glyph or driver could still show rounding differences.
+   This needs a new approved reference and a WARP rerun.
+
 ## Plan review
+**GO for option 1** (third review, about "WARP difference")
+
+Build the expected picture from a capture, with the conditions below. The
+zero-difference rule stays. This replaces the redrawn oracle in instruction 6,
+which I had approved, and is the permission to change that test helper.
+
+**What I measured.** In the GitHub images, the same four pixels differ. The
+glass has 2,560 pixels whose source is still visible outside it. The backdrop
+has all of them right and the oracle has four wrong, so the renderer is
+correct. I then ran both options in a temporary copy of the repository,
+with a switch to use WARP on this PC. WARP gave the same result twice, and the
+old oracle reproduced GitHub's 2, 4, 0 exactly.
+
+| Comparison | WARP | RTX 5090 |
+|---|---|---|
+| Redrawn oracle, left edge at 112 (now) | 2, 4, 0 | 0, 0, 0 |
+| Redrawn oracle, left edge at 104 (option 2) | 0, 0, 0 | 0, 0, 0 |
+| Redrawn oracle, left edge at 116, 120 and 150 | 27, 17 and 10 pixels differ | 0, 0, 0 |
+| Option 1, at all nine left edges I tried | 0, 0, 0 | 0, 0, 0 |
+
+**Why not option 2.** It works at x = 104, but only because of where that edge
+falls. Tasks 2.4 to 2.6 put glass over whole paragraphs and on other glass,
+where edges must cut through letters. **Why no tolerance:** option 1 does not
+need one, and a tolerance would also hide a faint ghost.
+
+### The one way option 1 can miss a ghost
+
+The pixels moved into the glass must come from a capture of **only what was
+painted before the glass**. "The content once without glass" is not precise
+enough. I painted a solid 10 × 10 rectangle after the glass, at (100, 62), in
+its reach. Trap 1 is not fixed yet, so its ghost is in the glass:
+
+| Source of the moved pixels | Result | |
+|---|---|---|
+| The whole page without glass | 0, 0, 0 | **The ghost is missed** |
+| Only what was painted before the glass | 201, 100, 100 | The ghost is caught |
+
+### Conditions
+
+1. **Two separate inputs.** The function that moves the pixels takes the image
+   to change and, as its own read-only argument, the image to read from. Say
+   in its doc comment that the second holds only what was painted before the
+   glass, and why. In `backdrop_shifted` both start from the same capture,
+   because the glass is painted last. From task 2.4 on they differ.
+2. **The helper can capture several views** in the same window, and the test
+   builds the expected picture from them. Tasks 2.4 to 2.6 must not need
+   another redesign. A plain capture without moved pixels must also work as
+   the expected picture: task 2.5 step 3 needs that.
+3. **Independent of the code under test.** The rectangle and the shift are
+   whole device pixels written in the test, not read from the scene or a
+   `Backdrop`. Reading outside the image is an error and is never clamped.
+4. **Test the function itself** on a tiny image with the expected pixels
+   written out, and a shift smaller than the rectangle, so that moving pixels
+   within one image by mistake would fail. It must run on every system, like
+   the tests in `compare.rs`.
+5. **See `backdrop_shifted` fail three times,** each undone, with the numbers
+   in "Result":
+   - the shader ignores the offset;
+   - the shader adds 1/255 to red, which only a zero-difference rule catches;
+   - the rectangle from the table above is painted after the glass in the
+     test, and is in the page capture but not in the source.
+6. **Nothing else changes:** no file under `crates/`, no PNG, no limit, and not
+   the scene's content, glass or shift. The saved-reference check stays, since
+   it catches mistakes that both captures share. Remove the redrawn oracle
+   and update `glass/screenshot-tests/README.md`.
+7. The GitHub run must pass, with its WARP numbers in "Result".
+
+### For tasks 2.4 to 2.6
+
+- **Outside the glass,** use a capture of the whole page without glass,
+  including what is painted after it.
+- **Something on top of the glass:** take its rectangle from that same page
+  capture. This is only right if the pixels under it are the same with and
+  without the shift, so the test must check that first. I tried it with text
+  on the glass: 0, 0, 0 on WARP and on the RTX 5090.
+- **Glass on glass:** apply the glass panes in painting order. Each one reads
+  from the expected picture as it was just before that pane.
+- **Colours:** what could leave a ghost needs a colour that differs clearly
+  from what the glass should show there.
+
+The stage `README.md` and tasks 2.4 to 2.6 still describe an oracle that
+paints the content again. I was asked not to change other files, so the
+architect must update them before task 2.4 is planned.
+
+---
+
+The second review follows. It still applies, except where it is about the
+oracle.
+
 **GO** (second review)
 
 The revised plan makes all three changes from the first review, and the rest
@@ -413,6 +568,80 @@ old version once with the finished renderer. It must fail. Put that run in
   `glass/screenshot-tests/README.md`.
 
 ## Result
+
+### Option 1 follow-up after the WARP failure
+
+The third plan review replaces the redrawn oracle described in the original
+results below. The previous GitHub run measured **2, 4, 0** against that
+old oracle. The numbers here are maximum RGBA channel difference, changed
+pixels and pixels over two levels.
+
+`backdrop_shifted` now captures `BeforeGlass` in the same window and reads
+all shifted pixels from that immutable image. Glass is last in this scene,
+so a clone supplies the destination. The test specifies columns `112..336`,
+rows `60..132` and offset `(12, 8)` in device pixels. `OracleViews::capture`
+can capture multiple stages, or the test can return a plain capture. The
+oracle still requires zero changed pixels before the saved-reference check.
+
+Added `glass/screenshot-tests/src/oracle.rs` and updated the test README.
+The pixel helper and its tests compile independently of GPUI and Windows.
+`cargo nextest run --locked -p glass-screenshot-tests -E "test(oracle::)"`
+first failed to compile because `shift_pixels` was missing, then passed
+both tests. A 4 × 3 image checks a one-pixel shift with overlapping
+rectangles and a later mark outside the glass. The second test checks that
+an out-of-bounds source fails. I ran these tests on Windows.
+
+#### Deliberate failures with the new oracle
+
+I ran `cargo nextest run --locked -p glass-screenshot-tests -E "test(backdrop_shifted)" --no-capture`
+for each change separately, restoring it before the next run.
+
+| Temporary mistake | Oracle measurements | Outcome |
+|---|---|---|
+| Paint a solid red 10 × 10 rectangle at (100, 62) after the glass and include it in a separate page capture, keeping it out of `BeforeGlass` | 201, 100, 100 | Failed on the shifted ghost. Both images were red at (100, 62). At (112, 70) the actual was red and the oracle was teal. |
+| Add 1/255 to the fragment shader's red output | 1, 8878, 0 | Failed even though no pixel exceeded two levels. |
+| Ignore the shader offset | 231, 5335, 5335 | Failed on the missing shift. |
+| All three changes undone | 0, 0, 0 | Passed. The saved reference also measured 0, 0, 0. |
+
+I checked that the shader and all three reference PNGs had the same SHA-256
+hashes as before these runs. This follow-up leaves no diff under `crates/`,
+in `compare.rs` or in the references. The GPUI diff below still describes
+the original implementation.
+
+#### Local WARP and Windows checks after restoration
+
+For a local software-renderer run I used a Cargo path override in
+`target/glass-warp-22/warp.toml`. The renderer copy there differs by one
+line in adapter selection, which skips adapters other than Microsoft Basic
+Render Driver. With `RUST_LOG=gpui_renderer_d3d11::directx_devices=info`,
+`cargo test --locked --offline --config target/glass-warp-22/warp.toml -p glass-screenshot-tests -- --nocapture --test-threads=1`
+logged that driver and passed all 10 tests. The regular focused run logged
+NVIDIA GeForce RTX 5090.
+
+| Comparison | Local WARP | Local RTX 5090 |
+|---|---|---|
+| `backdrop_shifted` against the new oracle | **0, 0, 0** | **0, 0, 0** |
+| `backdrop_shifted` against its saved reference | 1, 306, 0 | 0, 0, 0 |
+| `paragraph` and `paragraph_with_backdrop` against `paragraph.png`, each | 1, 6318, 0 | 0, 0, 0 |
+| `rectangles` against its saved reference | 1, 100, 0 | 0, 0, 0 |
+
+I ran the following checks without the override.
+
+| Command | Output summary |
+|---|---|
+| `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture` | 18 passed, 0 skipped. |
+| `cargo run -p gpui --example hello_world` | Opened a responsive window. I closed it and saw exit 0. |
+| `cargo fmt --all --check` | Exit 0. |
+| `cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings` | Passed. |
+| `cargo clippy --locked -p glass-screenshot-tests --all-targets -- -D warnings` | Passed. |
+| `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"` | 804 passed, 3 skipped. |
+| `git diff --check` | Exit 0. |
+
+**GitHub is pending.** These changes are local and uncommitted. The GitHub
+checkbox remains open until CI runs the revised test and reports its WARP
+measurements.
+
+### Original implementation
 
 The Windows renderer now copies and draws each backdrop in batch order.
 `src/directx_renderer/glass_backdrop.rs` owns the copy and draw steps and
@@ -545,6 +774,77 @@ index d73eeeef..146c1371 100644
 ```
 
 ## Review
+**GO** (second review, the new oracle)
+
+The change meets all conditions of the third plan review that can be checked
+here. The GitHub run is still open, so the task is not done until it passes.
+
+**The expected picture is built only from what was painted before the glass**
+- `BeforeGlass` draws the background, the three rectangles and the text, and
+  nothing else. `Shifted` draws the same content and then the glass.
+- `shift_pixels` takes that capture as its own read-only argument,
+  `before_glass`, and reads every moved pixel from it. Its doc comment says
+  what may be in it, and why.
+- The page around the glass starts as a copy of the same capture. That is
+  right here because the glass is painted last. The comment and the README say
+  that later scenes need a separate page capture.
+
+**The other conditions**
+- **Several captures:** `OracleViews::capture` takes any view, in the same
+  window and so on the same device. A plain capture can also be the expected
+  picture, as task 2.5 step 3 needs.
+- **Independent:** the rectangle `112..336` × `60..132` and the shift (12, 8)
+  are written in the test in device pixels. Reading outside the image fails.
+- **Helper tests:** the expected pixels are written out, the shift is smaller
+  than the rectangle, and `oracle.rs` does not depend on Windows or GPUI. I
+  ran them on Windows only.
+- **Nothing else changed:** no file under `crates/`, no PNG, no limit, and not
+  `compare.rs`, the manifests or the workflow. The scene's content, glass and
+  shift are the same. The redrawn oracle is gone and the README is updated.
+
+**Deliberate mistakes.** I made them in a temporary copy of the working tree,
+with a switch to use WARP, so nothing had to be undone in the repository. The
+copy is deleted. Each number is the oracle's, and was the same on WARP and on
+the RTX 5090:
+
+| Mistake | Oracle | |
+|---|---|---|
+| None, before and after the others | 0, 0, 0 | Passes |
+| The shader ignores the offset | 231, 5335, 5335 | Caught |
+| The shader adds 1/255 to red | 1, 8878, 0 | Caught |
+| A rectangle painted after the glass, at (100, 62), source as it should be | 201, 100, 100 | Caught |
+| The same rectangle, but the source is the whole page (extra) | 0, 0, 0 | **The oracle misses the ghost** |
+| `shift_pixels` reads from the image it writes (extra) | 231, 7528, 7528 | Caught, also by its own test |
+
+The first three mistakes give the numbers in "Result". The fifth row shows
+why the source matters: only the saved reference failed there, and a new
+scene has no trusted reference yet. In tasks 2.4 to 2.6, check in every
+review which capture is passed as `before_glass`.
+
+**Checks I ran in the repository**
+
+| Check | Result |
+|---|---|
+| `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture` | 18 passed. The oracle and all four reference comparisons measure 0, 0, 0 |
+| `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"` | 804 passed, 3 skipped |
+| `cargo fmt --all --check` | Exit 0 |
+| Clippy for `gpui_renderer_d3d11` and `glass-screenshot-tests` | Passed |
+| `hello_world` | Opened, responded and closed with exit 0 |
+
+On WARP all 10 screenshot tests passed, and `backdrop_shifted` measured
+1, 306, 0 against its saved reference, within the limits. Expect the same
+numbers on GitHub.
+
+**Before you commit:** add the new file `glass/screenshot-tests/src/oracle.rs`.
+After the GitHub run, add its WARP numbers to "Result" and tick the last box.
+The architect must still update the stage `README.md` and tasks 2.4 to 2.6,
+which describe the old oracle, before task 2.4 is planned.
+
+---
+
+The first review follows. It is about the renderer and still applies, except
+for its point about the oracle.
+
 **GO**
 
 The code follows the approved plan and every point from the plan reviews. The

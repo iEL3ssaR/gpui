@@ -8,14 +8,26 @@ cargo nextest run --locked -p glass-screenshot-tests --no-capture
 
 Each comparison prints the largest RGBA channel difference, how many pixels
 changed and how many exceeded 2 levels. For saved references, up to 4 pixels
-may exceed that limit. Image dimensions must match. Only comparison tests
-run on other OSes.
+may exceed that limit. Image dimensions must match. The comparison and
+pixel shift tests run on every OS.
 
-`backdrop_shifted` first compares the shifted backdrop with an oracle
-that redraws the clipped content 12 px right and 8 px down in the same
-window. Every channel must match exactly before the test checks or writes
-the saved reference. `paragraph_with_backdrop` checks the zero-offset
+`backdrop_shifted` captures the content painted **before the glass** in
+the same window. The test copies those pixels 12 device pixels right and
+8 down inside the glass rectangle on the CPU. This avoids drawing clipped
+glyphs a second time at a different position, which can change their edge
+colors on WARP. Every channel must match exactly before the test checks or
+writes the saved reference. `paragraph_with_backdrop` checks the zero-offset
 case against the existing `paragraph.png` and cannot update it.
+
+When building an oracle, use `views.capture` for each stage you need.
+For unshifted glass, a plain capture without glass can be the expected
+image. For shifted glass, start with the page without glass so later
+content outside the rectangle stays visible. Always read shifted pixels
+from a separate image containing only earlier paint. Otherwise a later
+rectangle can appear in both the copy and the oracle and hide a bug.
+In `backdrop_shifted` the glass comes last, so a clone of the earlier
+capture supplies the page. Specify the destination ranges and offset in
+device pixels in the test. Out-of-bounds reads fail the test.
 
 On failure, open `target/glass-screenshots/NAME-actual.png` and
 `NAME-diff.png`. An oracle failure also saves `NAME-oracle.png`. Pink

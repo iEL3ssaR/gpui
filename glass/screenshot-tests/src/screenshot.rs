@@ -88,21 +88,33 @@ pub fn screenshot_against(
     check_reference(name, reference_name, &output, &actual)
 }
 
+/// Capture as many stages of the scene as the oracle needs on the same device.
+pub struct OracleViews {
+    cx: HeadlessAppContext,
+    window: AnyWindowHandle,
+}
+
+impl OracleViews {
+    pub fn capture(&mut self, view: impl Render + 'static) -> Result<RgbaImage> {
+        // Opening another window would create a new D3D11 device.
+        self.cx.update_window(self.window, |_, window, app| {
+            window.replace_root(app, |_, _| view);
+        })?;
+        capture(&mut self.cx, self.window)
+    }
+}
+
 pub fn screenshot_with_oracle(
     name: &str,
     size: Size<Pixels>,
     scale: f32,
     view: impl Render + 'static,
-    oracle: impl Render + 'static,
+    build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
     let output = prepare_output(name)?;
     let (mut cx, window) = open_window(size, scale, view)?;
     let actual = capture(&mut cx, window)?;
-    // The test platform creates a new D3D11 device for each window.
-    cx.update_window(window, |_, window, app| {
-        window.replace_root(app, |_, _| oracle);
-    })?;
-    let expected = capture(&mut cx, window)?;
+    let expected = build_expected(&mut OracleViews { cx, window })?;
     let differences = compare(&actual, &expected);
     if let Some(diff) = &differences {
         print_differences(&format!("{name} oracle"), diff);
