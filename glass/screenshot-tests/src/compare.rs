@@ -46,6 +46,14 @@ pub fn compare(actual: &RgbaImage, reference: &RgbaImage) -> Option<Differences>
 }
 
 pub fn diff_image(actual: &RgbaImage, reference: Option<&RgbaImage>) -> RgbaImage {
+    diff_image_with_limit(actual, reference, CHANNEL_LIMIT)
+}
+
+pub fn diff_image_with_limit(
+    actual: &RgbaImage,
+    reference: Option<&RgbaImage>,
+    limit: u8,
+) -> RgbaImage {
     let (width, height) = reference.map_or((0, 0), RgbaImage::dimensions);
     RgbaImage::from_fn(
         width.max(actual.width()),
@@ -54,9 +62,7 @@ pub fn diff_image(actual: &RgbaImage, reference: Option<&RgbaImage>) -> RgbaImag
             let a = actual.get_pixel_checked(x, y);
             let b = reference.and_then(|image| image.get_pixel_checked(x, y));
             match (a, b) {
-                (Some(a), Some(b)) if pixel_difference(a, b) > CHANNEL_LIMIT => {
-                    Rgba([255, 40, 100, 255])
-                }
+                (Some(a), Some(b)) if pixel_difference(a, b) > limit => Rgba([255, 40, 100, 255]),
                 (Some(_), None) | (None, Some(_)) => Rgba([255, 190, 0, 255]),
                 _ => Rgba([20, 24, 32, 255]),
             }

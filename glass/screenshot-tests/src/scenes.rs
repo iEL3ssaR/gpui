@@ -1,7 +1,7 @@
 use anyhow::Result;
 use gpui::{FontWeight, Window, canvas, div, point, prelude::*, px, rgb, size};
 
-use crate::screenshot::{FAMILY, screenshot, screenshot_against};
+use crate::screenshot::{FAMILY, screenshot, screenshot_against, screenshot_with_oracle};
 
 struct Rectangles;
 
@@ -69,11 +69,7 @@ impl Render for Paragraph {
                     canvas(
                         |_, _, _| (),
                         |bounds, (), window, _| {
-                            window.paint_backdrop_with_offset(
-                                bounds,
-                                px(16.),
-                                point(px(8.), px(0.)),
-                            );
+                            window.paint_backdrop(bounds, px(16.));
                         },
                     )
                     .absolute()
@@ -102,5 +98,100 @@ fn paragraph_with_backdrop() -> Result<()> {
         size(px(560.0), px(288.0)),
         2.0,
         Paragraph { backdrop: true },
+    )
+}
+
+struct Shifted {
+    oracle: bool,
+}
+
+impl Shifted {
+    fn content() -> gpui::Div {
+        div()
+            .absolute()
+            .w(px(416.))
+            .h(px(192.))
+            .bg(rgb(0x182338))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(32.))
+                    .top(px(28.))
+                    .w(px(144.))
+                    .h(px(128.))
+                    .bg(rgb(0x36c5ac)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(192.))
+                    .top(px(48.))
+                    .w(px(96.))
+                    .h(px(120.))
+                    .bg(rgb(0xffbf55)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(304.))
+                    .top(px(32.))
+                    .w(px(80.))
+                    .h(px(112.))
+                    .bg(rgb(0xec6681)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(48.))
+                    .top(px(76.))
+                    .font_family(FAMILY)
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(px(24.))
+                    .line_height(px(32.))
+                    .text_color(rgb(0xffffff))
+                    .child("The ferry slipped away at dawn."),
+            )
+    }
+}
+
+impl Render for Shifted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let origin = point(px(112.), px(60.));
+        let offset = point(px(12.), px(8.));
+        let glass = div()
+            .absolute()
+            .left(origin.x)
+            .top(origin.y)
+            .w(px(224.))
+            .h(px(72.));
+        let overlay = if self.oracle {
+            glass.overflow_hidden().child(
+                Self::content()
+                    .left(offset.x - origin.x)
+                    .top(offset.y - origin.y),
+            )
+        } else {
+            glass.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        window.paint_backdrop_with_offset(bounds, px(16.), offset);
+                    },
+                )
+                .size_full(),
+            )
+        };
+        div().size_full().child(Self::content()).child(overlay)
+    }
+}
+
+#[test]
+fn backdrop_shifted() -> Result<()> {
+    screenshot_with_oracle(
+        "backdrop_shifted",
+        size(px(416.), px(192.)),
+        1.,
+        Shifted { oracle: false },
+        Shifted { oracle: true },
     )
 }

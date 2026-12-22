@@ -1,15 +1,29 @@
-use std::{borrow::Cow, env, fs, io::ErrorKind, path::Path, sync::Arc};
+use std::{
+    borrow::Cow,
+    env, fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result, bail, ensure};
-use gpui::{HeadlessAppContext, Pixels, Size, TextRenderingMode, font, prelude::*};
+use gpui::{
+    AnyWindowHandle, HeadlessAppContext, Pixels, Size, TextRenderingMode, font, prelude::*,
+};
 use gpui_platform_windows::D3D11HeadlessRenderer;
 use image::RgbaImage;
 
-use crate::compare::{CHANNEL_LIMIT, PIXEL_LIMIT, compare, diff_image};
+use crate::compare::{
+    CHANNEL_LIMIT, Differences, PIXEL_LIMIT, compare, diff_image, diff_image_with_limit,
+};
 
 pub const FAMILY: &str = "IBM Plex Sans";
 
-fn capture(size: Size<Pixels>, scale: f32, view: impl Render + 'static) -> Result<RgbaImage> {
+fn open_window(
+    size: Size<Pixels>,
+    scale: f32,
+    view: impl Render + 'static,
+) -> Result<(HeadlessAppContext, AnyWindowHandle)> {
     let _ = env_logger::try_init();
     let text_system = gpui_platform_windows::text_system()?;
     text_system.add_fonts(vec![Cow::Borrowed(include_bytes!(
@@ -33,15 +47,22 @@ fn capture(size: Size<Pixels>, scale: f32, view: impl Render + 'static) -> Resul
     cx.update(|app| app.set_text_rendering_mode(TextRenderingMode::Grayscale));
     let window = cx.open_window(size, |_, app| app.new(|_| view))?.into();
     cx.simulate_window_scale_factor_change(window, scale);
+    Ok((cx, window))
+}
+
+fn capture(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<RgbaImage> {
     cx.update_window(window, |_, window, app| window.draw(app).clear(app))?;
-    let image = cx.capture_screenshot(window)?;
+    cx.capture_screenshot(window)
+}
+
+fn check_size(image: &RgbaImage, size: Size<Pixels>, scale: f32) -> Result<()> {
     let expected = size.to_device_pixels(scale);
     ensure!(
         image.dimensions() == (expected.width.0 as u32, expected.height.0 as u32),
         "expected {expected:?} at {scale}x, captured {:?}",
         image.dimensions()
     );
-    Ok(image)
+    Ok(())
 }
 
 pub fn screenshot(
@@ -60,36 +81,93 @@ pub fn screenshot_against(
     scale: f32,
     view: impl Render + 'static,
 ) -> Result<()> {
+    let output = prepare_output(name)?;
+    let (mut cx, window) = open_window(size, scale, view)?;
+    let actual = capture(&mut cx, window)?;
+    check_size(&actual, size, scale)?;
+    check_reference(name, reference_name, &output, &actual)
+}
+
+pub fn screenshot_with_oracle(
+    name: &str,
+    size: Size<Pixels>,
+    scale: f32,
+    view: impl Render + 'static,
+    oracle: impl Render + 'static,
+) -> Result<()> {
+    let output = prepare_output(name)?;
+    let (mut cx, window) = open_window(size, scale, view)?;
+    let actual = capture(&mut cx, window)?;
+    // The test platform creates a new D3D11 device for each window.
+    cx.update_window(window, |_, window, app| {
+        window.replace_root(app, |_, _| oracle);
+    })?;
+    let expected = capture(&mut cx, window)?;
+    let differences = compare(&actual, &expected);
+    if let Some(diff) = &differences {
+        print_differences(&format!("{name} oracle"), diff);
+    }
+    let dimensions =
+        check_size(&actual, size, scale).and_then(|()| check_size(&expected, size, scale));
+    if dimensions.is_err() || !differences.is_some_and(|diff| diff.changed_pixels == 0) {
+        fs::create_dir_all(&output)?;
+        actual.save(output.join(format!("{name}-actual.png")))?;
+        expected.save(output.join(format!("{name}-oracle.png")))?;
+        diff_image_with_limit(&actual, Some(&expected), 0)
+            .save(output.join(format!("{name}-diff.png")))?;
+        dimensions.with_context(|| format!("{name}: see {}", output.display()))?;
+        bail!(
+            "{name}: expected an exact oracle match. See {}",
+            output.display()
+        );
+    }
+    check_reference(name, name, &output, &actual)
+}
+
+fn print_differences(name: &str, diff: &Differences) {
+    println!(
+        "{name}: max channel difference {}, changed pixels {}, pixels over {CHANNEL_LIMIT}: {}",
+        diff.max_channel, diff.changed_pixels, diff.over_limit
+    );
+}
+
+fn prepare_output(name: &str) -> Result<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let references = root.join("references");
-    let path = references.join(format!("{reference_name}.png"));
     let workspace = root.ancestors().nth(2).context("missing workspace root")?;
     let output = workspace.join("target").join("glass-screenshots");
-    let actual_path = output.join(format!("{name}-actual.png"));
-    let diff_path = output.join(format!("{name}-diff.png"));
-    for file in [&actual_path, &diff_path] {
-        if let Err(error) = fs::remove_file(file)
+    for suffix in ["actual", "oracle", "diff"] {
+        let file = output.join(format!("{name}-{suffix}.png"));
+        if let Err(error) = fs::remove_file(&file)
             && error.kind() != ErrorKind::NotFound
         {
             return Err(error).with_context(|| format!("removing {}", file.display()));
         }
     }
 
-    let actual = capture(size, scale, view)?;
+    Ok(output)
+}
+
+fn check_reference(
+    name: &str,
+    reference_name: &str,
+    output: &Path,
+    actual: &RgbaImage,
+) -> Result<()> {
+    let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let path = references.join(format!("{reference_name}.png"));
+    let actual_path = output.join(format!("{name}-actual.png"));
+    let diff_path = output.join(format!("{name}-diff.png"));
     let reference = image::open(&path).map(|image| image.into_rgba8());
     let reason = match &reference {
         Err(error) => format!("could not read {}: {error}", path.display()),
-        Ok(image) => match compare(&actual, image) {
+        Ok(image) => match compare(actual, image) {
             None => format!(
                 "expected {:?}, captured {:?}",
                 image.dimensions(),
                 actual.dimensions()
             ),
             Some(diff) => {
-                println!(
-                    "{name}: max channel difference {}, changed pixels {}, pixels over {CHANNEL_LIMIT}: {}",
-                    diff.max_channel, diff.changed_pixels, diff.over_limit
-                );
+                print_differences(name, &diff);
                 if diff.matches() {
                     return Ok(());
                 }
@@ -101,9 +179,9 @@ pub fn screenshot_against(
         },
     };
 
-    fs::create_dir_all(&output)?;
+    fs::create_dir_all(output)?;
     actual.save(&actual_path)?;
-    diff_image(&actual, reference.as_ref().ok()).save(&diff_path)?;
+    diff_image(actual, reference.as_ref().ok()).save(&diff_path)?;
     eprintln!(
         "actual: {}\ndiff: {}",
         actual_path.display(),
