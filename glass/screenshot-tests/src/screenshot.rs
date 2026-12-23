@@ -71,21 +71,11 @@ pub fn screenshot(
     scale: f32,
     view: impl Render + 'static,
 ) -> Result<()> {
-    screenshot_against(name, name, size, scale, view)
-}
-
-pub fn screenshot_against(
-    name: &str,
-    reference_name: &str,
-    size: Size<Pixels>,
-    scale: f32,
-    view: impl Render + 'static,
-) -> Result<()> {
     let output = prepare_output(name)?;
     let (mut cx, window) = open_window(size, scale, view)?;
     let actual = capture(&mut cx, window)?;
     check_size(&actual, size, scale)?;
-    check_reference(name, reference_name, &output, &actual)
+    check_reference(name, name, &output, &actual)
 }
 
 /// Capture as many stages of the scene as the oracle needs on the same device.
@@ -111,10 +101,48 @@ pub fn screenshot_with_oracle(
     view: impl Render + 'static,
     build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
-    let output = prepare_output(name)?;
+    screenshot_against_oracle(name, Some(name), size, scale, view, build_expected)
+}
+
+pub fn screenshot_against_oracle(
+    name: &str,
+    reference: Option<&str>,
+    size: Size<Pixels>,
+    scale: f32,
+    view: impl Render + 'static,
+    build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
+) -> Result<()> {
     let (mut cx, window) = open_window(size, scale, view)?;
     let actual = capture(&mut cx, window)?;
     let expected = build_expected(&mut OracleViews { cx, window })?;
+    check_oracle(name, reference, size, scale, actual, expected)
+}
+
+/// Let the test drive both frames after the initial window and scale changes.
+pub fn screenshot_after_update(
+    name: &str,
+    size: Size<Pixels>,
+    scale: f32,
+    update: impl FnOnce(&mut HeadlessAppContext, AnyWindowHandle) -> Result<()>,
+    build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
+) -> Result<()> {
+    let (mut cx, window) = open_window(size, scale, gpui::EmptyView)?;
+    update(&mut cx, window)?;
+    // The test app drew the dirty window. Another draw would capture frame three.
+    let actual = cx.capture_screenshot(window)?;
+    let expected = build_expected(&mut OracleViews { cx, window })?;
+    check_oracle(name, None, size, scale, actual, expected)
+}
+
+fn check_oracle(
+    name: &str,
+    reference: Option<&str>,
+    size: Size<Pixels>,
+    scale: f32,
+    actual: RgbaImage,
+    expected: RgbaImage,
+) -> Result<()> {
+    let output = prepare_output(name)?;
     let differences = compare(&actual, &expected);
     if let Some(diff) = &differences {
         print_differences(&format!("{name} oracle"), diff);
@@ -133,7 +161,10 @@ pub fn screenshot_with_oracle(
             output.display()
         );
     }
-    check_reference(name, name, &output, &actual)
+    if let Some(reference) = reference {
+        check_reference(name, reference, &output, &actual)?;
+    }
+    Ok(())
 }
 
 fn print_differences(name: &str, diff: &Differences) {
