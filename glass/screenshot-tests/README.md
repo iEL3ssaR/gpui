@@ -47,7 +47,9 @@ Running that scene again removes its previous outputs.
 ## Update one reference
 
 Use the full test name, `scenes::rectangles`, `scenes::paragraph`,
-`scenes::backdrop_shifted` or `scenes::backdrop_at_window_edge`.
+`scenes::backdrop_shifted`, `scenes::backdrop_at_window_edge`,
+`scenes::backdrop_reach_after`, `scenes::backdrop_reach_before` or
+`scenes::backdrop_in_layer`.
 
 ```powershell
 try {

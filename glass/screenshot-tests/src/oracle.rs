@@ -30,6 +30,33 @@ pub fn shift_pixels(
     }
 }
 
+/// Restore the part of a later item inside the pane. Its page pixels are
+/// valid only where the shift left the background under the item unchanged.
+pub fn restore_item(
+    expected: &mut RgbaImage,
+    before: &RgbaImage,
+    page: &RgbaImage,
+    (glass_x, glass_y): (Range<u32>, Range<u32>),
+    (item_x, item_y): (Range<u32>, Range<u32>),
+) {
+    let columns = glass_x.start.max(item_x.start)..glass_x.end.min(item_x.end);
+    let rows = glass_y.start.max(item_y.start)..glass_y.end.min(item_y.end);
+    for y in rows.clone() {
+        for x in columns.clone() {
+            assert_eq!(
+                expected[(x, y)],
+                before[(x, y)],
+                "shift changed the background under the item at ({x}, {y})"
+            );
+        }
+    }
+    for y in rows {
+        for x in columns.clone() {
+            expected[(x, y)] = page[(x, y)];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +84,24 @@ mod tests {
     fn shift_rejects_out_of_bounds_reads() {
         let before = RgbaImage::new(4, 3);
         shift_pixels(&mut before.clone(), &before, 1..4, 1..3, (-1, 0));
+    }
+
+    #[test]
+    fn restore_only_takes_the_part_of_the_item_inside_the_glass() {
+        let before = pixels([[1; 4]; 3]);
+        let page = pixels([[9; 4]; 3]);
+        let mut expected = pixels([[2, 2, 2, 2], [2, 1, 1, 2], [2, 2, 2, 2]]);
+        restore_item(&mut expected, &before, &page, (1..4, 1..3), (0..3, 0..2));
+        assert_eq!(expected, pixels([[2, 2, 2, 2], [2, 9, 9, 2], [2, 2, 2, 2]]));
+    }
+
+    #[test]
+    #[should_panic(expected = "shift changed the background")]
+    fn restore_rejects_a_changed_background_under_the_item() {
+        let before = pixels([[1; 4]; 3]);
+        let page = pixels([[9; 4]; 3]);
+        let mut expected = before.clone();
+        expected[(2, 1)][3] -= 1;
+        restore_item(&mut expected, &before, &page, (1..4, 1..3), (0..3, 0..2));
     }
 }
