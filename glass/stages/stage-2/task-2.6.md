@@ -390,7 +390,8 @@ images on the same device each run. They assert that the sources contain
 the required changes and part of the label without fixing counts to this
 device. `git diff --exit-code -- glass/screenshot-tests/references` was clean.
 
-The final three-package run printed these 16 oracle comparisons.
+The local three-package run and the GitHub WARP run below gave identical
+results for all 16 oracles. Each row applies to both runs.
 
 | Test | Max RGBA channel difference | Changed pixels | Pixels over 2 |
 |---|---:|---:|---:|
@@ -411,9 +412,9 @@ The final three-package run printed these 16 oracle comparisons.
 | `cached_backdrop_shifted` | 0 | 0 | 0 |
 | `cached_backdrop_unchanged` | 0 | 0 | 0 |
 
-All nine saved-image comparisons also gave **0, 0, 0** each.
+Locally, all nine saved-image comparisons also gave **0, 0, 0** each.
 
-### Final Windows checks
+### Final local Windows checks
 
 | Command | Output summary |
 |---|---|
@@ -427,8 +428,33 @@ All nine saved-image comparisons also gave **0, 0, 0** each.
 
 Cargo warned about the existing unused `workspace.package.publish` field.
 Git warned about LF to CRLF conversion in `scene/glass_backdrop.rs`.
-I skipped GitHub as requested. I did not run WARP, other platforms or the
-interactive example.
+I did not run WARP locally, test other platforms or open the interactive
+example.
+
+### GitHub WARP results
+
+On 2026-12-23, GitHub ran
+`cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`
+on Microsoft Basic Render Driver (WARP, Direct3D feature level 11.1).
+The supplied log for nextest run `e9a25548-5108-4bf6-95cc-e1eba91af148`
+reported **27 passed, 0 skipped**. Both expected-panic tests passed.
+All 16 oracles matched exactly, including `glass_on_glass`,
+`glass_on_glass_unchanged` and `glass_stack`.
+
+All nine saved-image comparisons passed. No channel differed by more
+than one level.
+
+| Test against saved reference | Max RGBA channel difference | Changed pixels | Pixels over 2 |
+|---|---:|---:|---:|
+| `backdrop_at_window_edge` | 0 | 0 | 0 |
+| `backdrop_in_layer` | 0 | 0 | 0 |
+| `backdrop_reach_after` | 0 | 0 | 0 |
+| `backdrop_reach_before` | 0 | 0 | 0 |
+| `backdrop_shifted` | 1 | 306 | 0 |
+| `paragraph` | 1 | 6,318 | 0 |
+| `paragraph_with_backdrop` | 1 | 6,318 | 0 |
+| `rectangles` | 1 | 100 | 0 |
+| `rectangles_with_backdrop` | 1 | 100 | 0 |
 
 ### Every changed line in existing GPUI files
 

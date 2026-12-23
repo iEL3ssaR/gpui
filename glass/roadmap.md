@@ -35,7 +35,7 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [2.3 Edges, safety and the example window](stages/stage-2/task-2.3.md) | DONE |
 | [2.4 The drawing order includes the reach and layers](stages/stage-2/task-2.4.md) | DONE |
 | [2.5 Solid rectangles on top, and the proof that nothing changes](stages/stage-2/task-2.5.md) | DONE |
-| [2.6 Glass on glass](stages/stage-2/task-2.6.md) | TODO |
+| [2.6 Glass on glass](stages/stage-2/task-2.6.md) | DONE |
 
 ## Outline of the later stages
 
