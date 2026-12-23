@@ -44,7 +44,14 @@ fn setup() -> Result<(DirectXDevices, D3D11Renderer, Scene)> {
     });
     // The second copy fits the first allocation, but its source extends
     // four pixels past the right and bottom edges before clipping.
-    for bounds in [rect(8., 8., 24., 16.), rect(48., 36., 16., 12.)] {
+    for bounds in [
+        rect(8., 8., 24., 16.),
+        rect(48., 36., 16., 12.),
+        // Three overlapping panes reuse that allocation across batches.
+        rect(8., 33., 14., 10.),
+        rect(14., 33., 14., 10.),
+        rect(20., 33., 14., 10.),
+    ] {
         scene.insert_primitive(Backdrop {
             order: 0,
             copy: BackdropCopy {
