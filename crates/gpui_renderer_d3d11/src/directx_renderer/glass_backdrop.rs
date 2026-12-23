@@ -1,4 +1,5 @@
 use std::mem::{offset_of, size_of};
+use std::ops::Range;
 
 use anyhow::{Context, Result};
 use gpui::{Backdrop, Bounds, ScaledPixels, Scene, point, size};
@@ -173,6 +174,16 @@ fn rect(bounds: Bounds<ScaledPixels>) -> [f32; 4] {
     ]
 }
 
+/// At equal order quads draw before backdrops. Keep absolute indices so
+/// the depth of each quad stays the same across all parts of the frame.
+pub(super) fn opaque_quad_range(scene: &Scene, start: usize, next_backdrop: usize) -> Range<usize> {
+    let end = match scene.backdrops.get(next_backdrop) {
+        Some(next) => start + scene.quads[start..].partition_point(|quad| quad.order <= next.order),
+        None => scene.quads.len(),
+    };
+    start..end
+}
+
 impl D3D11Renderer {
     pub(super) fn release_unused_backdrop(&mut self, scene: &Scene) {
         if scene.backdrops.is_empty()
@@ -182,14 +193,28 @@ impl D3D11Renderer {
         }
     }
 
-    pub(super) fn draw_backdrops(&mut self, backdrops: &[Backdrop]) -> Result<()> {
-        for backdrop in backdrops {
+    pub(super) fn draw_backdrops(
+        &mut self,
+        scene: &Scene,
+        range: Range<usize>,
+        quad_cursor: usize,
+    ) -> Result<()> {
+        let next_backdrop = range.end;
+        for backdrop in &scene.backdrops[range] {
             let resources = self.resources.as_mut().context("resources missing")?;
             let devices = self.devices.as_ref().context("devices missing")?;
             if let Some(copy) = resources.copy_backdrop(devices, backdrop)? {
                 // Consume each copy before the next one reuses the texture.
                 self.draw_backdrop(copy, backdrop)?;
             }
+        }
+        // The ordinary quad batches consumed the previous part. No quads
+        // can fall between panes of this batch, so the cursor is its end.
+        let opaque = opaque_quad_range(scene, quad_cursor, next_backdrop);
+        if !opaque.is_empty() {
+            // Backdrops used a fixed depth. Quads need their individual depths.
+            self.set_viewport_depth_range(0.0, 1.0)?;
+            self.draw_opaque_quads(opaque)?;
         }
         Ok(())
     }
@@ -274,9 +299,8 @@ mod tests {
             .as_ref()
     }
 
-    #[test]
-    fn backdrop_texture_lifetime() -> Result<()> {
-        let mut renderer = D3D11Renderer::new_offscreen(
+    fn offscreen_renderer() -> Result<D3D11Renderer> {
+        D3D11Renderer::new_offscreen(
             &DirectXDevices::new()?,
             FontRenderingParams {
                 gamma_ratios: gpui::get_gamma_correction_ratios(1.8),
@@ -284,7 +308,57 @@ mod tests {
                 subpixel_enhanced_contrast: 0.5,
                 is_bgr: false,
             },
-        )?;
+        )
+    }
+
+    #[test]
+    fn solid_rectangles_stop_at_the_next_backdrop() -> Result<()> {
+        let bounds = |x, y, w, h| {
+            Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            )
+        };
+        let solid = |bounds, color: gpui::Hsla| Quad {
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: color.into(),
+            ..Default::default()
+        };
+        let pane = |bounds| Backdrop {
+            order: 0,
+            copy: BackdropCopy {
+                bounds,
+                content_mask: ContentMask { bounds },
+                reach: ScaledPixels(8.),
+            },
+            drawing: BackdropDrawing {
+                offset: point(ScaledPixels(8.), ScaledPixels(0.)),
+            },
+        };
+        let mut scene = Scene::default();
+        scene.insert_primitive(solid(bounds(0., 0., 96., 48.), gpui::blue()));
+        scene.insert_primitive(pane(bounds(8., 8., 64., 32.)));
+        scene.insert_primitive(solid(bounds(16., 16., 4., 8.), gpui::red()));
+        scene.insert_primitive(pane(bounds(12., 12., 48., 20.)));
+        scene.insert_primitive(solid(bounds(40., 16., 4., 8.), gpui::white()));
+        scene.finish();
+
+        let mut renderer = offscreen_renderer()?;
+        renderer.try_resize(size(DevicePixels(96), DevicePixels(48)))?;
+        renderer.render(&scene, BLACK)?;
+        let image = renderer.read_render_target()?;
+        // Only the second pane sees red. Neither pane should see white.
+        assert_eq!(image.get_pixel(25, 20).0, [255, 0, 0, 255]);
+        assert_eq!(image.get_pixel(33, 20).0, [0, 0, 255, 255]);
+        assert_eq!(image.get_pixel(41, 20).0, [255, 255, 255, 255]);
+        assert_eq!(image.get_pixel(49, 20).0, [0, 0, 255, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_texture_lifetime() -> Result<()> {
+        let mut renderer = offscreen_renderer()?;
         assert!(scratch(&renderer).is_none());
         renderer.try_resize(size(DevicePixels(64), DevicePixels(48)))?;
         renderer.render(&scene(None), BLACK)?;

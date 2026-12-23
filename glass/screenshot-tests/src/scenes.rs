@@ -1,10 +1,14 @@
+mod solid_rectangles;
+
 use anyhow::Result;
 use gpui::{Bounds, FontWeight, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size};
 
 use crate::oracle::{restore_item, shift_pixels};
-use crate::screenshot::{FAMILY, screenshot, screenshot_against, screenshot_with_oracle};
+use crate::screenshot::{FAMILY, screenshot, screenshot_against_oracle, screenshot_with_oracle};
 
-struct Rectangles;
+struct Rectangles {
+    backdrop: bool,
+}
 
 impl Render for Rectangles {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -30,12 +34,39 @@ impl Render for Rectangles {
                     .rounded(px(32.0))
                     .bg(rgb(0xec6681)),
             )
+            .when(self.backdrop, |page| page.child(overlay()))
     }
 }
 
 #[test]
 fn rectangles() -> Result<()> {
-    screenshot("rectangles", size(px(384.0), px(192.0)), 1.0, Rectangles)
+    screenshot(
+        "rectangles",
+        size(px(384.0), px(192.0)),
+        1.0,
+        Rectangles { backdrop: false },
+    )
+}
+
+#[test]
+fn rectangles_with_backdrop() -> Result<()> {
+    screenshot_against_oracle(
+        "rectangles_with_backdrop",
+        Some("rectangles"),
+        size(px(384.), px(192.)),
+        1.,
+        Rectangles { backdrop: true },
+        |views| views.capture(Rectangles { backdrop: false }),
+    )
+}
+
+fn overlay() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        |bounds, (), window, _| window.paint_backdrop(bounds, px(16.)),
+    )
+    .absolute()
+    .size_full()
 }
 
 const TEXT: &str = "At dawn the ferry slipped away from the quay. Across the water, \
@@ -65,18 +96,7 @@ impl Render for Paragraph {
                     .text_color(rgb(0x182338))
                     .child(TEXT),
             )
-            .when(self.backdrop, |paragraph| {
-                paragraph.child(
-                    canvas(
-                        |_, _, _| (),
-                        |bounds, (), window, _| {
-                            window.paint_backdrop(bounds, px(16.));
-                        },
-                    )
-                    .absolute()
-                    .size_full(),
-                )
-            })
+            .when(self.backdrop, |page| page.child(overlay()))
     }
 }
 
@@ -93,12 +113,13 @@ fn paragraph() -> Result<()> {
 
 #[test]
 fn paragraph_with_backdrop() -> Result<()> {
-    screenshot_against(
+    screenshot_against_oracle(
         "paragraph_with_backdrop",
-        "paragraph",
+        Some("paragraph"),
         size(px(560.0), px(288.0)),
         2.0,
         Paragraph { backdrop: true },
+        |views| views.capture(Paragraph { backdrop: false }),
     )
 }
 

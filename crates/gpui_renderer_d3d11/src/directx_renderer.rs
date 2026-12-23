@@ -498,14 +498,15 @@ impl D3D11Renderer {
             .and_then(|devices| devices.annotation.clone())
             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
 
-        if !scene.quads.is_empty() {
+        let opaque = glass_backdrop::opaque_quad_range(scene, 0, 0);
+        if !opaque.is_empty() {
             let _annotation = annotation.as_ref().map(|annotation| {
                 Annotation::new(
                     annotation,
-                    HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
+                    HSTRING::from(format!("opaque quads ({})", opaque.len())),
                 )
             });
-            self.draw_opaque_quads(scene.quads.len())?;
+            self.draw_opaque_quads(opaque)?;
         }
 
         let mut quad_cursor: u32 = 0;
@@ -551,7 +552,9 @@ impl D3D11Renderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
-                PrimitiveBatch::Backdrops(range) => self.draw_backdrops(&scene.backdrops[range]),
+                PrimitiveBatch::Backdrops(range) => {
+                    self.draw_backdrops(scene, range, quad_cursor as usize)
+                }
             }
             .with_context(|| {
                 format!(
@@ -672,7 +675,7 @@ impl D3D11Renderer {
         Ok(())
     }
 
-    fn draw_opaque_quads(&self, quad_count: usize) -> Result<()> {
+    fn draw_opaque_quads(&self, range: Range<usize>) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         self.pipelines.opaque_quad_pipeline.draw(
             &devices.device_context,
@@ -681,7 +684,7 @@ impl D3D11Renderer {
                 .batch_params_buffer
                 .as_ref()
                 .context("batch params buffer missing")?,
-            quad_count as u32,
+            range,
         )
     }
 
@@ -1400,7 +1403,7 @@ impl<T> PipelineState<T> {
     }
 }
 
-/// Draws opaque rectangles ahead of everything else, writing depth so that
+/// Draws opaque rectangles up to the next backdrop, writing depth so that
 /// later passes skip the pixels they cover.
 struct OpaqueQuadPipeline {
     vertex: ID3D11VertexShader,
@@ -1427,22 +1430,23 @@ impl OpaqueQuadPipeline {
         })
     }
 
-    /// Draws every quad, last first. The vertex shader drops all but opaque
+    /// Draws the range in reverse. The vertex shader drops all but opaque
     /// rectangles.
     fn draw(
         &self,
         device_context: &ID3D11DeviceContext,
         quad_pipeline: &PipelineState<Quad>,
         batch_params_buffer: &ID3D11Buffer,
-        quad_count: u32,
+        range: Range<usize>,
     ) -> Result<()> {
-        if quad_count == 0 {
+        if range.is_empty() {
             return Ok(());
         }
-        quad_pipeline.ensure_range(0, quad_count)?;
+        let quad_count = range.len() as u32;
+        quad_pipeline.ensure_range(range.start as u32, quad_count)?;
         // Drawing front to back lets the depth test skip pixels that a later
         // quad already covers.
-        update_batch_start(device_context, batch_params_buffer, quad_count - 1)?;
+        update_batch_start(device_context, batch_params_buffer, (range.end - 1) as u32)?;
         set_pipeline_state(
             device_context,
             slice::from_ref(&quad_pipeline.instances.view),
