@@ -158,6 +158,60 @@ mod tests {
         scene.batches().map(|batch| batch.label()).collect()
     }
 
+    fn check_pair(left: f32, in_layer: bool, orders: [DrawOrder; 2], batches: &[&str]) {
+        let mut scene = Scene::default();
+        if in_layer {
+            scene.push_layer();
+        }
+        scene.insert_primitive(backdrop());
+        let mut second = backdrop();
+        second.copy.bounds = rect(left, 20., left + 40., 60.);
+        second.copy.content_mask.bounds = second.copy.bounds;
+        scene.insert_primitive(second);
+        if in_layer {
+            scene.pop_layer();
+        }
+
+        let actual = scene
+            .backdrops
+            .iter()
+            .map(|pane| pane.order)
+            .collect::<Vec<_>>();
+        assert_eq!(labels(scene), batches, "paint orders: {actual:?}");
+        assert_eq!(actual, orders);
+    }
+
+    #[test]
+    fn overlapping_backdrops_draw_in_separate_batches() {
+        check_pair(20., false, [1, 2], &["backdrops (1)", "backdrops (1)"]);
+    }
+
+    #[test]
+    fn overlapping_backdrops_draw_in_separate_batches_in_layer() {
+        check_pair(20., true, [1, 2], &["backdrops (1)", "backdrops (1)"]);
+    }
+
+    #[test]
+    fn overlapping_reaches_draw_in_separate_batches() {
+        // Only column 53 belongs to both read areas.
+        check_pair(57., false, [1, 2], &["backdrops (1)", "backdrops (1)"]);
+    }
+
+    #[test]
+    fn overlapping_reaches_draw_in_separate_batches_in_layer() {
+        check_pair(57., true, [1, 2], &["backdrops (1)", "backdrops (1)"]);
+    }
+
+    #[test]
+    fn disjoint_read_areas_share_a_batch() {
+        check_pair(60., false, [1, 1], &["backdrops (2)"]);
+    }
+
+    #[test]
+    fn disjoint_read_areas_share_a_batch_in_layer() {
+        check_pair(60., true, [1, 1], &["backdrops (2)"]);
+    }
+
     #[test]
     fn quad_in_reach_draws_after_backdrop() {
         let mut scene = Scene::default();

@@ -1,6 +1,7 @@
 name: glass
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: ['glass/**']
   push:
@@ -41,7 +42,7 @@ jobs:
           retention-days: 7
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2

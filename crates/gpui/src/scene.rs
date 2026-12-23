@@ -488,6 +488,7 @@ impl PrimitiveKind {
             Self::MonochromeSprite => Self::Underline,
             Self::SubpixelSprite => Self::MonochromeSprite,
             Self::PolychromeSprite => Self::SubpixelSprite,
+            Self::Backdrop => Self::NativeView,
             kind => kind,
         }
     }
@@ -817,7 +818,7 @@ impl<'a> Iterator for BatchIterator<'a> {
                 self.backdrops_start += 1;
                 while self
                     .backdrops_iter
-                    .next_if(|backdrop| (backdrop.order, batch_kind) < max_order_and_kind)
+                    .next_if(|backdrop| Some(backdrop.order) == first.0)
                     .is_some()
                 {
                     self.backdrops_start += 1;
@@ -857,6 +858,7 @@ pub enum PrimitiveBatch {
     },
     Surfaces(Range<usize>),
     NativeViews(Range<usize>),
+    /// The read areas of backdrops in this batch are pairwise disjoint, including reach.
     Backdrops(Range<usize>),
 }
 
