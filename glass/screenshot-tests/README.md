@@ -19,6 +19,14 @@ colors on WARP. Every channel must match exactly before the test checks or
 writes the saved reference. `paragraph_with_backdrop` checks the zero-offset
 case against the existing `paragraph.png` and cannot update it.
 
+`backdrop_at_window_edge` compares only with its saved reference. The first
+12 columns and 8 rows of the pane repeat the window's edge colours. The
+oracle rejects reads outside the image.
+
+Run `cargo run -p glass-screenshot-tests --example backdrop` on Windows
+to check the swap chain. Click to switch between 0 and 8 px of horizontal
+shift and move the mouse to slide the bubble along the bar.
+
 When building an oracle, use `views.capture` for each stage you need.
 For unshifted glass, a plain capture without glass can be the expected
 image. For shifted glass, start with the page without glass so later
@@ -38,8 +46,8 @@ Running that scene again removes its previous outputs.
 
 ## Update one reference
 
-Use the full test name, `scenes::rectangles`, `scenes::paragraph` or
-`scenes::backdrop_shifted`.
+Use the full test name, `scenes::rectangles`, `scenes::paragraph`,
+`scenes::backdrop_shifted` or `scenes::backdrop_at_window_edge`.
 
 ```powershell
 try {

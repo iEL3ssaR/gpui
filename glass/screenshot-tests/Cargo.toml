@@ -14,4 +14,5 @@ image.workspace = true
 anyhow.workspace = true
 env_logger.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
+gpui_platform.workspace = true
 gpui_platform_windows = { workspace = true, features = ["test-support"] }
