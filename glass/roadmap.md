@@ -36,6 +36,11 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [2.4 The drawing order includes the reach and layers](stages/stage-2/task-2.4.md) | DONE |
 | [2.5 Solid rectangles on top, and the proof that nothing changes](stages/stage-2/task-2.5.md) | DONE |
 | [2.6 Glass on glass](stages/stage-2/task-2.6.md) | DONE |
+| [3.1 The strength in the scene, and the tools to check a blur](stages/stage-3/task-3.1.md) | TODO |
+| [3.2 A correct blur at full size on Windows](stages/stage-3/task-3.2.md) | TODO |
+| [3.3 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.3.md) | TODO |
+| [3.4 Measure the speed](stages/stage-3/task-3.4.md) | TODO |
+| [3.5 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.5.md) | TODO |
 
 ## Outline of the later stages
 
@@ -47,11 +52,9 @@ may change this outline using what we learned.
 because the drawing-order traps only show once a copy is drawn shifted. See
 [stages/stage-2/README.md](stages/stage-2/README.md).
 
-**Stage 3: Blur**
-- 3.1 Make a row of smaller copies.
-- 3.2 Turn them into a smooth blur of any strength.
-- 3.3 Support different strengths on one screen.
-- 3.4 Measure the first speeds and choose limits. Create `docs/performance.md`.
+**Stage 3: Blur** has task files now. The smaller copies moved to the end. They
+only make the blur faster, so a correct blur and its tests come first. See
+[stages/stage-3/README.md](stages/stage-3/README.md).
 
 **Stage 4: Custom shader**
 - 4.1 Load a shader written in WGSL and translate it for Windows, with clear
@@ -63,7 +66,7 @@ because the drawing-order traps only show once a copy is drawn shifted. See
   is missing.
 
 **Stage 5: Caching**
-- 5.1 Count copies, blurs and copied pixels in each frame.
+- 5.1 Extend the counters from task 3.4 with copies and blurs that were reused.
 - 5.2 Detect whether anything behind an element changed.
 - 5.3 Reuse the blur when nothing did.
 - 5.4 Reuse the blur while glass moves over something that did not change, such
@@ -80,12 +83,12 @@ because the drawing-order traps only show once a copy is drawn shifted. See
 
 ## Notes for later stages
 
-- **Stage 3:** judge quality while the background moves, not only in stills.
-  Blurring draws into the copies, so trap 5 becomes real: unbind a copy before
-  drawing into it. The blur goes between the copy step and the draw step from
-  task 2.2, without changing either.
 - **Stage 4:** stage 2 ignores element opacity and draws only rectangles. The
   shader decides both. The offset from task 2.1 stays a test-only setting.
+  The blur keeps the sharp copy, because Liquid Glass UI mixes both (`frostMix`)
+  and frosts more at the rim (`frostEdge`). It also blurs the picture after
+  bending it, and its newer `frosted` surface averages colours with a gamma of
+  their own (`faceFrost`). Our blur does neither. Decide in 4.5 if that shows.
 - **Stage 5:** stage 2 copies every backdrop in every frame. The copy step is
   the one place to return a kept copy. Backdrops in one batch never overlap
   each other's area read (task 2.6), so they may be copied together.
