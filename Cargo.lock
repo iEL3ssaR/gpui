@@ -2094,6 +2094,7 @@ dependencies = [
  "anyhow",
  "env_logger",
  "gpui",
+ "gpui_platform",
  "gpui_platform_windows",
  "image",
 ]

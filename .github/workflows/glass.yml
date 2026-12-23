@@ -25,7 +25,8 @@ jobs:
           tool: nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --locked -p gpui_renderer_d3d11 --all-targets -- -D warnings
-      - run: cargo nextest run --locked -p gpui_renderer_d3d11 -p gpui
+      - run: cargo nextest run --locked -p gpui_renderer_d3d11 --no-capture
+      - run: cargo nextest run --locked -p gpui
       - name: Run screenshot tests
         id: screenshots
         env:

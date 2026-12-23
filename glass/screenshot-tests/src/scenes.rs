@@ -200,3 +200,52 @@ fn backdrop_shifted() -> Result<()> {
         },
     )
 }
+
+struct AtWindowEdge;
+
+impl Render for AtWindowEdge {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // Both stripes cross the pane boundary. The first row and column
+        // must extend into the shifted copy where it reads outside the window.
+        div()
+            .size_full()
+            .bg(rgb(0xffbf55))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(24.))
+                    .w(px(20.))
+                    .h_full()
+                    .bg(rgb(0x36c5ac)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(16.))
+                    .w_full()
+                    .h(px(16.))
+                    .bg(rgb(0xec6681)),
+            )
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    |bounds, (), window, _| {
+                        window.paint_backdrop_with_offset(bounds, px(16.), point(px(12.), px(8.)));
+                    },
+                )
+                .absolute()
+                .w(px(72.))
+                .h(px(56.)),
+            )
+    }
+}
+
+#[test]
+fn backdrop_at_window_edge() -> Result<()> {
+    screenshot(
+        "backdrop_at_window_edge",
+        size(px(96.), px(80.)),
+        1.,
+        AtWindowEdge,
+    )
+}

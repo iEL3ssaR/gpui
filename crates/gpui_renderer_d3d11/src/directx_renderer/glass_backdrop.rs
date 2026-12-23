@@ -222,6 +222,9 @@ impl D3D11Renderer {
 }
 
 #[cfg(test)]
+mod safety;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{FontRenderingParams, directx_devices::DirectXDevices};
