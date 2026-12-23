@@ -86,7 +86,7 @@ label and of the badge inside the bar while the offset is on. Tasks 2.4 and
       - clamping the copy area to the render target removed: the debug-layer
         test fails;
       - the unbind after drawing removed: the shader-input test fails.
-- [ ] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
+- [x] The screenshot tests pass on GitHub. "Result" gives the WARP numbers for
       the new scene.
 - [ ] `cargo run -p glass-screenshot-tests --example backdrop` opens.
 - [x] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
@@ -352,9 +352,28 @@ frame 1: 0 D3D11 messages
 ```
 
 Cargo warned about the existing unused `workspace.package.publish` field.
-I left GitHub and opening the example to the person as requested. GitHub's
-debug-layer status and WARP measurements are pending. I did not test other
-platforms, the live swap chain, resizing or moving between screens.
+I left opening the example to the person as requested. I did not test
+other platforms, the live swap chain, resizing or moving between screens.
+
+### GitHub WARP results
+
+On 2026-12-23, GitHub ran
+`cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast`
+on Microsoft Basic Render Driver (WARP, Direct3D feature level 11.1).
+Nextest run `94d87429-19e0-4dc8-a3bf-bb8358ce3130` reported **11 passed,
+0 skipped**. The new edge scene matched its reference exactly.
+
+| Comparison | Max channel difference | Changed pixels | Pixels over 2 |
+|---|---:|---:|---:|
+| `backdrop_at_window_edge` against its reference | 0 | 0 | 0 |
+| `backdrop_shifted` against the oracle | 0 | 0 | 0 |
+| `backdrop_shifted` against its reference | 1 | 306 | 0 |
+| `paragraph` against `paragraph.png` | 1 | 6,318 | 0 |
+| `paragraph_with_backdrop` against `paragraph.png` | 1 | 6,318 | 0 |
+| `rectangles` against its reference | 1 | 100 | 0 |
+
+The supplied screenshot log does not show whether GitHub had the D3D11
+debug layer. That status comes from the separate `gpui_renderer_d3d11` run.
 
 ### Every change to existing GPUI files
 
