@@ -191,7 +191,7 @@ impl Scene {
                 continue;
             };
             let primitive = primitive.clone();
-            if primitive.kind() == PrimitiveKind::NativeView {
+            if primitive.kind().splits_layer() {
                 self.insert_layer_part(std::mem::take(&mut part));
                 self.insert_layer_part(vec![primitive]);
             } else {
@@ -205,12 +205,12 @@ impl Scene {
         let Some(first) = primitives.first() else {
             return;
         };
-        let mut bounds = first.clipped_bounds();
+        let mut bounds = first.order_bounds(first.clipped_bounds());
         let mut max_kind = PrimitiveKind::Shadow;
         let mut max_shared_kind = PrimitiveKind::NativeView;
         for primitive in &primitives {
             let kind = primitive.kind();
-            bounds = bounds.join(&primitive.clipped_bounds());
+            bounds = bounds.join(&primitive.order_bounds(primitive.clipped_bounds()));
             max_kind = max_kind.max(kind);
             max_shared_kind = max_shared_kind.min(kind.max_shared_kind());
         }
@@ -232,6 +232,7 @@ impl Scene {
         if clipped_bounds.is_empty() {
             return false;
         }
+        let clipped_bounds = primitive.order_bounds(clipped_bounds);
 
         let kind = primitive.kind();
         if let Some(&layer) = self.layer_stack.last()
@@ -240,7 +241,7 @@ impl Scene {
             layer.bounds = layer.bounds.join(&clipped_bounds);
             layer.max_kind = layer.max_kind.max(kind);
             layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
-            layer.has_native_view |= kind == PrimitiveKind::NativeView;
+            layer.has_native_view |= kind.splits_layer();
             let index = self.paint_operations.len();
             match layer.primitives.last_mut() {
                 Some(range) if range.end == index => range.end += 1,

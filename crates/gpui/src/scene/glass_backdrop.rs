@@ -1,4 +1,4 @@
-use super::{DrawOrder, Primitive};
+use super::{DrawOrder, Primitive, PrimitiveKind};
 use crate::{Bounds, ContentMask, Point, ScaledPixels};
 
 /// A copy of the scene behind an element, drawn at this point in paint order.
@@ -41,6 +41,23 @@ impl Backdrop {
     }
 }
 
+impl Primitive {
+    pub(super) fn order_bounds(&self, clipped: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+        match self {
+            Self::Backdrop(backdrop) => backdrop.read_bounds(),
+            _ => clipped,
+        }
+    }
+}
+
+impl PrimitiveKind {
+    /// The layer's `has_native_view` flag now also counts backdrops, which
+    /// must copy the scene before later items in the same layer are drawn.
+    pub(super) fn splits_layer(self) -> bool {
+        matches!(self, Self::NativeView | Self::Backdrop)
+    }
+}
+
 impl From<Backdrop> for Primitive {
     fn from(backdrop: Backdrop) -> Self {
         Self::Backdrop(backdrop)
@@ -50,7 +67,7 @@ impl From<Backdrop> for Primitive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Quad, Scene, point};
+    use crate::{Corners, Quad, Scene, Underline, point, rgba};
 
     fn rect(left: f32, top: f32, right: f32, bottom: f32) -> Bounds<ScaledPixels> {
         Bounds::from_corners(
@@ -113,5 +130,103 @@ mod tests {
         assert_eq!(backdrop.read_bounds(), rect(18., 16., 54., 49.));
         backdrop.copy.content_mask.bounds = rect(51., 20., 70., 60.);
         assert!(backdrop.read_bounds().is_empty());
+    }
+
+    fn quad(bounds: Bounds<ScaledPixels>) -> Quad {
+        Quad {
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: rgba(0xff8020cc).into(),
+            ..Default::default()
+        }
+    }
+
+    fn underline(bounds: Bounds<ScaledPixels>) -> Underline {
+        Underline {
+            order: 0,
+            pad: 0,
+            bounds,
+            content_mask: ContentMask { bounds },
+            color: rgba(0xffffffcc).into(),
+            thickness: ScaledPixels(1.),
+            wavy: false.into(),
+        }
+    }
+
+    fn labels(mut scene: Scene) -> Vec<String> {
+        scene.finish();
+        scene.batches().map(|batch| batch.label()).collect()
+    }
+
+    #[test]
+    fn quad_in_reach_draws_after_backdrop() {
+        let mut scene = Scene::default();
+        scene.insert_primitive(backdrop());
+        scene.insert_primitive(quad(rect(7., 30., 9., 40.)));
+        assert_eq!(labels(scene), ["backdrops (1)", "quads (1)"]);
+    }
+
+    #[test]
+    fn quad_in_reach_draws_after_backdrop_in_layer() {
+        let mut scene = Scene::default();
+        scene.push_layer();
+        scene.insert_primitive(backdrop());
+        scene.insert_primitive(quad(rect(7., 30., 9., 40.)));
+        scene.pop_layer();
+        assert_eq!(labels(scene), ["backdrops (1)", "quads (1)"]);
+    }
+
+    #[test]
+    fn higher_order_quad_in_reach_draws_before_backdrop() {
+        let mut scene = Scene::default();
+        scene.insert_primitive(quad(rect(0., 0., 60., 70.)));
+        // Covering an underline forces this quad above the background's order.
+        scene.insert_primitive(underline(rect(7., 34., 9., 35.)));
+        scene.insert_primitive(quad(rect(7., 30., 9., 40.)));
+        scene.insert_primitive(backdrop());
+        assert_eq!(
+            labels(scene),
+            ["quads (1)", "underlines (1)", "quads (1)", "backdrops (1)"]
+        );
+    }
+
+    fn bar_and_bubble(left: f32) -> Vec<String> {
+        let mut scene = Scene::default();
+        scene.insert_primitive(backdrop());
+        scene.insert_primitive(quad(rect(10., 20., 11., 60.)));
+        let mut bubble = backdrop();
+        bubble.copy.bounds = rect(left, 30., left + 20., 50.);
+        scene.insert_primitive(bubble);
+        labels(scene)
+    }
+
+    #[test]
+    fn bubble_reads_bar_outline_across_one_pixel_gap() {
+        assert_eq!(
+            bar_and_bubble(12.),
+            ["backdrops (1)", "quads (1)", "backdrops (1)"]
+        );
+    }
+
+    #[test]
+    fn bubble_reads_bar_outline_at_last_pixel_of_reach() {
+        // The bubble reads from column 14 - 4 = 10, exactly the outline.
+        assert_eq!(
+            bar_and_bubble(14.),
+            ["backdrops (1)", "quads (1)", "backdrops (1)"]
+        );
+    }
+
+    #[test]
+    fn rounded_quad_draws_after_backdrop_in_layer() {
+        let mut scene = Scene::default();
+        scene.push_layer();
+        scene.insert_primitive(backdrop());
+        scene.insert_primitive(Quad {
+            corner_radii: Corners::all(ScaledPixels(3.)),
+            ..quad(rect(20., 30., 40., 50.))
+        });
+        scene.pop_layer();
+        assert_eq!(labels(scene), ["backdrops (1)", "quads (1)"]);
     }
 }

@@ -1,7 +1,7 @@
 use anyhow::Result;
-use gpui::{FontWeight, Window, canvas, div, point, prelude::*, px, rgb, size};
+use gpui::{Bounds, FontWeight, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size};
 
-use crate::oracle::shift_pixels;
+use crate::oracle::{restore_item, shift_pixels};
 use crate::screenshot::{FAMILY, screenshot, screenshot_against, screenshot_with_oracle};
 
 struct Rectangles;
@@ -247,5 +247,150 @@ fn backdrop_at_window_edge() -> Result<()> {
         size(px(96.), px(80.)),
         1.,
         AtWindowEdge,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum OrderScene {
+    Base,
+    ReachAfter { glass: bool },
+    ReachBefore { glass: bool },
+    InLayer { glass: bool },
+}
+
+impl Render for OrderScene {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let scene = *self;
+        // Even the background and stripe must stay out of the opaque pass.
+        div()
+            .size_full()
+            .bg(rgba(0x182338f0))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(124.))
+                    .w(px(8.))
+                    .h_full()
+                    .bg(rgba(0x36c5accc)),
+            )
+            .when(matches!(scene, Self::ReachBefore { .. }), |base| {
+                // The mark covers text, so its order exceeds the background's.
+                base.child(
+                    div()
+                        .absolute()
+                        .left(px(48.))
+                        .top(px(19.))
+                        .font_family(FAMILY)
+                        .text_size(px(20.))
+                        .line_height(px(24.))
+                        .text_color(rgb(0xffffff))
+                        .child("H"),
+                )
+            })
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, (), window, _| {
+                        let pane = |window: &mut Window| {
+                            window.paint_backdrop_with_offset(
+                                Bounds::new(point(px(64.), px(40.)), size(px(96.), px(56.))),
+                                px(16.),
+                                point(px(12.), px(8.)),
+                            );
+                        };
+                        let orange = rgba(0xff8020cc);
+                        let mark = |window: &mut Window| {
+                            window.paint_quad(fill(
+                                Bounds::new(point(px(48.), px(24.)), size(px(14.), px(14.))),
+                                orange,
+                            ));
+                        };
+                        match scene {
+                            Self::Base => {}
+                            Self::ReachAfter { glass } => {
+                                if glass {
+                                    pane(window);
+                                }
+                                mark(window);
+                            }
+                            Self::ReachBefore { glass } => {
+                                mark(window);
+                                if glass {
+                                    pane(window);
+                                }
+                            }
+                            Self::InLayer { glass } => window.paint_layer(|window| {
+                                if glass {
+                                    pane(window);
+                                }
+                                window.paint_quad(fill(
+                                    Bounds::new(point(px(88.), px(56.)), size(px(8.), px(12.))),
+                                    orange,
+                                ));
+                            }),
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+    }
+}
+
+#[test]
+fn backdrop_reach_after() -> Result<()> {
+    screenshot_with_oracle(
+        "backdrop_reach_after",
+        size(px(192.), px(112.)),
+        1.,
+        OrderScene::ReachAfter { glass: true },
+        |views| {
+            let before = views.capture(OrderScene::Base)?;
+            let mut expected = views.capture(OrderScene::ReachAfter { glass: false })?;
+            // The later mark must stay outside the pane, leaving its corner clear.
+            shift_pixels(&mut expected, &before, 64..160, 40..96, (12, 8));
+            Ok(expected)
+        },
+    )
+}
+
+#[test]
+fn backdrop_reach_before() -> Result<()> {
+    screenshot_with_oracle(
+        "backdrop_reach_before",
+        size(px(192.), px(112.)),
+        1.,
+        OrderScene::ReachBefore { glass: true },
+        |views| {
+            // Glass is last. Both the text and the mark must move into the pane.
+            let before = views.capture(OrderScene::ReachBefore { glass: false })?;
+            let mut expected = before.clone();
+            shift_pixels(&mut expected, &before, 64..160, 40..96, (12, 8));
+            Ok(expected)
+        },
+    )
+}
+
+#[test]
+fn backdrop_in_layer() -> Result<()> {
+    screenshot_with_oracle(
+        "backdrop_in_layer",
+        size(px(192.), px(112.)),
+        1.,
+        OrderScene::InLayer { glass: true },
+        |views| {
+            let before = views.capture(OrderScene::Base)?;
+            let page = views.capture(OrderScene::InLayer { glass: false })?;
+            let mut expected = page.clone();
+            shift_pixels(&mut expected, &before, 64..160, 40..96, (12, 8));
+            restore_item(
+                &mut expected,
+                &before,
+                &page,
+                (64..160, 40..96),
+                (88..96, 56..68),
+            );
+            Ok(expected)
+        },
     )
 }

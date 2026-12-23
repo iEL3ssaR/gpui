@@ -82,6 +82,12 @@ Found by reading the source. Check them again after each GPUI update.
    samplers the Direct3D 12 way. vetro avoids this by filtering with texture
    loads.
 7. **Text can use ClearType.** Coloured edges on text look wrong once bent.
+8. **Layers draw items of one order by kind.** A backdrop sorts last and
+   can copy items painted after it. Split the layer at each backdrop as
+   GPUI does for native views. Nested layers still draw above their parent.
+   Inside one outer `Window::paint_layer`, text painted before the glass
+   has its own layer, so it appears on top of the glass and is missing
+   from the copy.
 
 ## Where to look for examples
 
