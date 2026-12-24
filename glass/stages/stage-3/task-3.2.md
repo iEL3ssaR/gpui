@@ -33,6 +33,10 @@ before each batch that is not quads (`set_viewport_depth_range`,
 and another viewport. The draw step and every later batch need the old ones
 back, **also between two panes of one batch**.
 
+**Premultiplied or straight alpha.** Find out from the source which of the two
+GPUI's render target holds, and say which in the plan. A blur must average
+premultiplied colours, or translucent edges turn dark.
+
 **Shaders and pipelines.**
 - `PipelineState` with `create_opaque_blend_state` fits: it draws four corners,
   and `draw_range_with_texture` binds one texture and unbinds it afterwards.
@@ -57,21 +61,7 @@ back, **also between two panes of one batch**.
      levels.
    - `blur_zero`: strength 0 gives exactly the picture of `paint_backdrop`.
 
-2. **Nothing painted later shows up.** For each case, capture the glass with and
-   without the later item. Inside the glass, outside the item, the two must be
-   equal: 0 levels. Also show that the test can fail (stage `README.md`, "The
-   test must be able to fail").
-   Where an opaque rectangle lies on the glass, the picture must be exactly the
-   page without glass: that proves that the depth buffer is back.
-   - a solid rectangle on the glass (trap 1);
-   - text on the glass;
-   - a rectangle next to the glass, only in the reach of the blur (trap 2);
-   - glass and a later rectangle inside one `Window::paint_layer` (trap 8).
-
-   And the other way round: a rectangle painted **before** the glass that lies
-   only in the reach of the blur must be in it. The Gaussian check covers that.
-
-3. **Blur in two steps**, in the new `glass_backdrop/blur.rs` and
+2. **Blur in two steps**, in the new `glass_backdrop/blur.rs` and
    `src/glass_blur.hlsl`: sideways into one texture, then up and down into
    another. Read as far as the function from task 3.1 says.
    - Read with `Load`, no sampler: every graphics card then reads the same
@@ -83,34 +73,21 @@ back, **also between two panes of one batch**.
      `copy_backdrop`, `draw_backdrop` or `glass_backdrop.hlsl`.
    - At strength 0, return the copy itself and allocate nothing.
 
-4. **Trap 5.** Unbind a texture as input before drawing into it, and as output
-   before reading it. After the last step, restore the render target, the depth
-   buffer and the viewport with its depth range. The plan lists, for each step,
-   what is bound where.
+3. **Trap 5, only what the blur needs to work.** Unbind a texture as input before
+   drawing into it, and as output before reading it. After the last step, restore
+   the render target, the depth buffer and the viewport with its depth range.
+   Task 3.3 lists what is bound where, and proves it.
 
-5. **Prove trap 5 is handled**, in `glass_backdrop/safety.rs`:
-   - Give some of the panes in `setup` a strength, next to sharp ones. The
-     debug-layer test must stay at 0 messages.
-   - Extend `backdrop_shader_inputs` to the blur's textures: after a frame none
-     of them is bound as input or as output, and the window's render target and
-     depth buffer are bound.
-   - Extend `backdrop_texture_lifetime` in `glass_backdrop.rs`: the blur's
-     textures are kept between frames, and dropped in every case where the copy
-     is.
-   - A new test for **translucent** pictures: clear to transparent, paint one
-     translucent colour, blur it, and read the target back. It must not change,
-     alpha included. The screenshot tests cannot do this, because
-     `D3D11HeadlessRenderer` always starts from opaque black.
-
-6. **One saved reference:** `blur_paragraph`, with the limit for blurred
+4. **One saved reference:** `blur_paragraph`, with the limit for blurred
    references. The person looks at it.
 
-7. Name the shader inputs that Rust and HLSL share as in `Instance`, with the
+5. Name the shader inputs that Rust and HLSL share as in `Instance`, with the
    same compile-time checks on size and offsets.
 
 ## Out of scope
-Speed: a strong blur at full size is slow, and task 3.5 fixes that. Several
-strengths and glass on glass (task 3.3). The example window (task 3.3). Sharing
+Speed: a strong blur at full size is slow, and task 3.6 fixes that. Proving
+that nothing later shows up and that trap 5 is handled (task 3.3). Several
+strengths and glass on glass (task 3.4). The example window (task 3.4). Sharing
 or keeping blurs (stage 5).
 
 ## For the person
@@ -119,17 +96,13 @@ behind the glass is soft and even, with no lines, blocks or dark rim. The text
 beside the glass is as sharp as before.
 
 ## Done when
-- [ ] The tests in steps 1 and 2 fail before step 3 and pass after, except the
+- [ ] The tests in step 1 fail before step 2 and pass after, except the
       ones that hold without a blur. "Result" lists both runs.
 - [ ] Each of these mistakes makes at least one test fail. "Result" names it.
       Undo each one.
   - the weights are not divided by their sum;
   - the strength is 10% too large;
-  - the second step is left out;
-  - reads are clamped to the texture and not to the valid part;
-  - the target, the depth buffer or the depth range is not restored;
-  - a texture stays bound as input while it is drawn into.
-- [ ] The debug-layer test ran with the debug layer on this PC, with 0 messages.
+  - the second step is left out.
 - [ ] `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
       passes. The tests of stage 2 still measure 0, 0 and 0.
 - [ ] The largest difference in each blur test is in "Result", for this PC, for

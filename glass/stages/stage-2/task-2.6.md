@@ -67,7 +67,7 @@ order, or together.
 ## Out of scope
 A separate texture for each backdrop, or keeping copies between frames: stage
 5 decides how copies are stored. Speed: "two layers must be fast" is
-measured in stage 3 (task 3.4).
+measured in stage 3 (task 3.5).
 
 ## For the person
 Open the example, turn the offset on, and move the bubble over the bar and

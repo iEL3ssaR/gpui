@@ -1,152 +1,128 @@
-# Task 3.5: Smaller copies for strong blurs, and the limits
+# Task 3.5: Measure the speed
 
 **Plan review needed:** yes
 
 ## Goal
-A strong blur costs less than a weak one and looks the same as before, still and
-moving. `performance.md` gives the limits that later stages must keep.
+We know what a blur costs, in work and in time. `glass/docs/performance.md`
+holds the first numbers, and a command repeats them.
 
 ## Context
-Read "How the blur works" in the stage `README.md`, the "Result" of tasks 3.2 to
-3.4, and `glass/docs/performance.md`.
+Read "How speed is checked" in `glass/docs/architecture.md` and "What it costs"
+in `glass/docs/how-gpui-works.md`.
 
-**Why.** At full size, a blur reads `2 * (2 * ceil(3 * strength) + 1)` pixels for
-every pixel. After halving a picture `n` times, it has `4^n` times fewer pixels,
-and the strength in it is `2^n` times lower. My count for the design below,
-without borders:
+- **What GPUI already measures.** With the feature `bench-support`,
+  `D3D11HeadlessRenderer` (`crates/gpui_renderer_d3d11/src/headless.rs`) puts
+  Direct3D queries around each frame. `GpuStats` gives the time on the graphics
+  card and how often the vertex and fragment shaders ran. `#[gpui::bench]` with
+  `cx.bench_renderer` prints both, and the time the CPU spent.
+- **What it does not see:** copies, how many pixels each covers, and how many
+  pixels a shader **reads**. A blur runs once per pixel but may read a hundred,
+  so counting shader runs alone hides most of its cost.
+- **An example to follow:** `crates/gpui_platform/benches/dashboard_table.rs`.
+  Benchmark windows have scale 2, so a window of 1920 × 1080 px is a 4K picture.
+- **Why a new crate.** The root `AGENTS.md` wants benchmarks on `bench-support`
+  and not on `test-support`. `glass-screenshot-tests` turns `test-support` on.
+- **A trap in Cargo.** Features of all crates in a workspace build are added
+  together. Put `bench-support` behind a feature of the new crate, with
+  `required-features` on the benchmark, as `crates/gpui_platform/Cargo.toml`
+  does. Otherwise `--workspace` test runs switch it on everywhere.
 
-| Strength in device pixels | Halvings | Reads per pixel, full size | Reads per pixel, smaller copies |
-|---:|---:|---:|---:|
-| 3 | 0 | 38 | 38 |
-| 6 | 0 | 74 | 74 |
-| 10.25 | 1 | 126 | 19 |
-| 20.5 | 2 | 250 | 9 |
-| 40 | 3 | 482 | 6 |
+## What is counted and what is timed
 
-**The design.** `f` is `2^n`, the size of one small pixel in device pixels.
-1. Halve `n` times. Each small pixel is the average of the 2 × 2 below it.
-2. Blur sideways, then up and down, as in task 3.2.
-3. Draw back at full size, mixing the 2 × 2 nearest small pixels.
+**Counted**, per frame. The same on every run and every machine, so a test
+checks them:
 
-Steps 1 and 3 blur a little too. So step 2 must blur less, or the result is too
-strong:
+| Count | Meaning |
+|---|---|
+| Copies | Backdrops copied |
+| Copied pixels | Their areas read, inside the window |
+| Blur steps | Draws into a blur texture |
+| Blurred pixels | Pixels written by those draws |
+| Pixel reads | For each of those draws: pixels written times reads per pixel |
 
-    small strength² = strength² / f² - (1 - 1 / f²) / 12 - 1 / 6
+**Timed**, only compared by hand. A test never checks a time:
 
-Step 2 reads `floor(3 * strength / f - 1.5)` small pixels to each side. All steps
-together then stay within `ceil(3 * strength)` device pixels, so the reach from
-task 3.1 does not change.
+| Time | From |
+|---|---|
+| Graphics card, per frame | `GpuStats::frame_times`: median, 95th percentile and lowest |
+| CPU, drawing the window | The report of `#[gpui::bench]` |
 
-**Trap: the glass moves, and the blur swims.** If the small pixels start at the
-corner of the glass, they cover other device pixels each time the glass moves.
-They must lie on a fixed grid in the **window**: small pixel `i` covers device
-pixels `i * f` to `i * f + f - 1`, counted from the window's corner. The first
-halving therefore starts up to `f - 1` pixels before `Captured::origin`.
-
-**Trap: the edge of the window.** Beyond the window, the edge pixels must repeat.
-A small pixel at the edge is an average of several device pixels, so repeating
-**that** one is wrong: up to 58 levels in my test. Make the small copies larger
-than the copy, by what step 2 and step 3 read, and repeat edge pixels only while
-reading the full-size copy in the first halving.
+Also written down, but not checked: the shader runs from `GpuStats`. Waiting for
+the screen is not measured.
 
 ## Instructions
-1. **See the tests fail first.** Add the new tests of step 3. Set the limits
-   below. Then build the simplest version, with small pixels starting at the
-   glass and edges repeated in the small copy. "Result" shows which tests fail.
+1. **Counters** in the fork's own renderer files. Compile them only for
+   `any(test, feature = "bench-support")`. Reset them at the start of a frame,
+   for example in `release_unused_backdrop`, which `render` already calls first.
+   Count where the work is issued, from the sizes that are really used, not from
+   a formula beside it.
 
-2. **Build the design above** in `glass_backdrop/blur.rs` and `glass_blur.hlsl`.
-   - Halve while at least 4 pixels of strength remain. So below 8 device pixels
-     nothing changes, and task 3.2's path stays.
-   - Keep the small copies in `DXGI_FORMAT_R16G16B16A16_FLOAT`, and read with
-     `Load`. Do not use Direct3D's `GenerateMips`: a driver may choose its own
-     filter, and the grid would start at the texture's corner.
-   - Reuse the textures between panes and frames, as the copy is reused.
-   - The result is still a full-size `Captured`. The copy step, the draw step and
-     the sharp copy do not change.
+2. **A test for the counts**, next to `backdrop_texture_lifetime`. Work the
+   expected numbers out by hand in the test, with a comment. Use the table of
+   step 4, except the whole window. Also:
+   - a frame without backdrops counts 0 everywhere;
+   - strength 0 counts one copy and no blur step;
+   - a pane partly outside the window counts only the part inside;
+   - drawing the same scene twice gives the same counts.
 
-3. **Tests.** All tests of tasks 3.2 and 3.3 stay. Only these limits may change:
+3. **The benchmark**: a new crate `glass/benches`, named `glass-benches`, with
+   `publish = false`. The root `Cargo.toml` gets one line. On other systems it
+   must build and do nothing.
 
-   | Test | Limit |
+4. **The scenes.** Logical pixels, at scale 2, in a window of 1920 × 1080 px with
+   a page of text and coloured rectangles. Every frame is drawn in full.
+
+   | Scene | Glass |
    |---|---|
-   | Inside the glass, against the Gaussian, below 8 device pixels | 2, as it is |
-   | The same, from 8 device pixels | 4 |
-   | The page moves behind a still pane (task 3.3, step 3), from 8 device pixels | 3. Below that it stays 0 |
+   | Page | None. The others are compared with this one |
+   | Sharp card | 400 × 300, strength 0 |
+   | Card | 400 × 300, strengths 3, 10 and 20 |
+   | Bar and bubble | A bar of 640 × 64 at 10, and a bubble of 96 × 56 on it at 3 |
+   | Six panes | 200 × 120 each, apart, at 3, 3.5, 6, 10, 11.8 and 20 |
+   | Whole window | 1920 × 1080, strengths 10 and 20: the worst case |
 
-   Every other limit stays 0: flat colours, strength 0, later items, the place of
-   the glass, and a pane alone or together with others.
+5. **Write `glass/docs/performance.md`**, at most 100 lines, for the person:
+   - the command, the graphics card, the driver and the Windows version;
+   - one table with, per scene, the counts and the times, and what the glass adds
+     to the page without glass;
+   - what stands out, in a few sentences, and which strengths are too slow;
+   - a line for task 3.6 to add its own table below.
 
-   New:
-   - The place of the glass, with the two panes 1 to 7 pixels apart, and at the
-     left, right, top and bottom edge of the window. The window's size is **not**
-     a multiple of 8. 0 levels.
-   - The page moves by 1, 3, 4 and 7 device pixels, at strengths 8, 16, 20.5, 32
-     and 40.
-   - **No jump where the number of halvings changes:** strengths just below and
-     just above 8, 16 and 32 differ by at most 4 levels.
-   - A very small pane (4 × 4), and one that is a single pixel wide, at strength
-     40.
+   Run it three times and give the spread. A fast card slows its clock down when
+   it has little to do, so small times jump around: say which ones cannot be
+   trusted. If the PC also has a graphics chip in its processor, say so. It would
+   tell more about an ordinary laptop than an RTX 5090, but do not change
+   `get_adapter` for it.
 
-4. **Safety.** Add a pane with two or more halvings to `setup` in `safety.rs`,
-   after a stronger one and before a weaker one. Each small copy is read right
-   after it was drawn: the most likely place for trap 5. The checks of task 3.2
-   cover all new textures.
-
-5. **Counters and speed.** Update the numbers in the test of task 3.4, again
-   worked out by hand. Run the benchmark again, and add the new table to
-   `performance.md` below the old one.
-
-6. **Try "at least 3 pixels" too**, only as a measurement: the largest difference,
-   the flicker, the reads and the time. It costs less for strengths from 6 to 8,
-   16 to 24 and so on, but in my test it flickered by up to 5 levels. Report both,
-   and keep 4 unless the plan review or the person says otherwise.
-
-7. **Choose the limits**, in `performance.md`. The architect checks them and the
-   person approves them.
-   - **Work**, checked by the test: the most pixel reads per copied pixel, for
-     weak blurs (below 8 device pixels) and for strong ones. I expect about 100
-     and 40, borders included, for the card.
-   - **Use:** the largest area and strength for live glass, and what the second
-     layer costs. Decision 7 asks for two fast layers.
-   - **Time:** what one card, and a bar with a bubble, may add to a frame on this
-     PC. This is a guide and not a test.
-   - Say what follows for a slower computer, and that it was not measured.
+6. **A window without glass costs nothing extra.** The scene "Page" must have the
+   same number of shader runs as on the commit where `glass/0.3` left GPUI
+   0.3.0. If that is hard to run, say why, and show it from the code.
 
 ## Out of scope
-Reusing a blur between frames or panes (stage 5). Another kind of blur. Using
-samplers instead of `Load`: if the times say it is needed, write that in
-"Result".
+Making anything faster (task 3.6). Limits (task 3.6). Speed on WARP: it says
+nothing about a real card. Counting reused copies (stage 5). A check of time on
+GitHub.
 
 ## For the person
-Run the example again. Do the four steps of task 3.3 and compare with your notes.
-
-- Press M and watch the strongest blur. Nothing may tremble or crawl.
-- Change the strength slowly past 4, 8 and 16 px (at 2x). There is no jump. At 1x
-  these places are 8 and 16 px.
-- Move the bubble along the edge of the window's page.
-
-This is also the check for the whole of stage 3 (see the stage `README.md`).
-Approve the limits in `performance.md`.
+Close games and videos before the measurement. Read `performance.md`: is it
+clear what is expensive?
 
 ## Done when
-- [ ] "Result" shows which tests fail for the simplest version of step 1, and
-      that all pass for the design.
-- [ ] Each of these mistakes makes a test fail. "Result" names it. Undo each.
-  - small pixels start at the glass and not at the window's corner;
-  - the edge is repeated in the small copies;
-  - the small strength is not reduced for steps 1 and 3;
-  - one halving too few or too many for the strength that is used.
+- [ ] The test of step 2 passes on this PC and on GitHub, with numbers worked
+      out by hand.
+- [ ] Counting one blur step too many makes it fail. Undo that change.
+- [ ] The benchmark runs with one command, given in `performance.md`.
+- [ ] `performance.md` has every scene, measured three times on this PC.
+- [ ] A normal build has no counters: `cargo check --locked -p gpui_renderer_d3d11`
+      passes without warnings.
 - [ ] `cargo nextest run --locked -p gpui_renderer_d3d11 -p glass-screenshot-tests --no-capture`
-      passes on this PC and on WARP on this PC. "Result" gives the largest
-      difference of every blur test on both.
-- [ ] The same tests pass on GitHub. "Result" gives those numbers.
-- [ ] The debug-layer test ran with the debug layer, with 0 messages.
-- [ ] Saved references still pass within their limit. If one does not, stop and
-      show both pictures to the person. Only the person approves a new one.
-- [ ] `performance.md` has the numbers before and after, and the limits.
-- [ ] `cargo fmt --all --check`, and clippy for the crates that changed.
+      passes, with the same measurements as before.
+- [ ] `cargo fmt --all --check`, and clippy for `gpui_renderer_d3d11` and
+      `glass-benches`, the last one also with its `bench-support` feature.
 - [ ] `cargo nextest run --locked --workspace -E "not test(test_keyboard_mapper)"`
       passes.
-- [ ] "Result" lists every changed line in GPUI's existing files. I expect none.
+- [ ] "Result" lists every changed line in GPUI's existing files. Expect one in
+      `Cargo.toml`, and `Cargo.lock`.
 
 ---
 

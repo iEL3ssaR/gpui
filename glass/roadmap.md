@@ -38,9 +38,10 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [2.6 Glass on glass](stages/stage-2/task-2.6.md) | DONE |
 | [3.1 The strength in the scene, and the tools to check a blur](stages/stage-3/task-3.1.md) | TODO |
 | [3.2 A correct blur at full size on Windows](stages/stage-3/task-3.2.md) | TODO |
-| [3.3 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.3.md) | TODO |
-| [3.4 Measure the speed](stages/stage-3/task-3.4.md) | TODO |
-| [3.5 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.5.md) | TODO |
+| [3.3 Nothing later shows up, and trap 5](stages/stage-3/task-3.3.md) | TODO |
+| [3.4 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.4.md) | TODO |
+| [3.5 Measure the speed](stages/stage-3/task-3.5.md) | TODO |
+| [3.6 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.6.md) | TODO |
 
 ## Outline of the later stages
 
@@ -66,7 +67,7 @@ only make the blur faster, so a correct blur and its tests come first. See
   is missing.
 
 **Stage 5: Caching**
-- 5.1 Extend the counters from task 3.4 with copies and blurs that were reused.
+- 5.1 Extend the counters from task 3.5 with copies and blurs that were reused.
 - 5.2 Detect whether anything behind an element changed.
 - 5.3 Reuse the blur when nothing did.
 - 5.4 Reuse the blur while glass moves over something that did not change, such

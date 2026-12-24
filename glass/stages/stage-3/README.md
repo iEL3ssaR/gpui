@@ -19,9 +19,10 @@ Do the tasks in order. Every task needs a plan review.
 |---|---|
 | [3.1](task-3.1.md) | The strength in the scene, and the tools to check a blur |
 | [3.2](task-3.2.md) | A correct blur at full size on Windows |
-| [3.3](task-3.3.md) | Several strengths, glass on glass, and the example window |
-| [3.4](task-3.4.md) | Measure the speed |
-| [3.5](task-3.5.md) | Smaller copies for strong blurs, and the limits |
+| [3.3](task-3.3.md) | Nothing later shows up, and trap 5 |
+| [3.4](task-3.4.md) | Several strengths, glass on glass, and the example window |
+| [3.5](task-3.5.md) | Measure the speed |
+| [3.6](task-3.6.md) | Smaller copies for strong blurs, and the limits |
 
 ## What changed from the outline in `roadmap.md`
 
@@ -30,11 +31,11 @@ The outline began with a row of smaller copies. That is now the last task.
 - **Smaller copies are only a way to be fast.** Alone they show nothing, so
   nobody can say whether they are right. A blur at full size is slow for strong
   blurs, but simple and correct. Every test is written against it, and task
-  3.5 must then keep those tests passing.
+  3.6 must then keep those tests passing.
 - **It is not thrown away.** Weak blurs keep using it (see "Smaller copies").
   Strong blurs use the same two steps on a smaller picture.
-- **Task 3.4 can then show what the smaller copies gain.** It measures first,
-  and task 3.5 measures again.
+- **Task 3.5 can then show what the smaller copies gain.** It measures first,
+  and task 3.6 measures again.
 
 ## Which strengths we need
 
@@ -79,7 +80,7 @@ two steps, which suits a copy that a later stage can keep.
 blur that up and down into a third. Read `ceil(3 * strength)` device pixels to
 each side. Divide by the sum of the weights.
 
-**Smaller copies (task 3.5).** Halve the picture as long as the strength still
+**Smaller copies (task 3.6).** Halve the picture as long as the strength still
 is at least 4 pixels in the smaller one. Blur there, then draw it back at full
 size. Halving therefore starts at 8 device pixels.
 
@@ -99,7 +100,7 @@ largest difference from a true Gaussian, in levels out of 255:
 | At least 4 px, but the window edge handled wrongly | 24 | 58 | |
 
 So smaller copies fail first in **movement**, not in stills. The last row is a
-trap, explained in task 3.5.
+trap, explained in task 3.6.
 
 ## The copy step and the draw step do not change
 
@@ -134,7 +135,7 @@ a simple, slow, exact Gaussian (task 3.1). It shares no code with the renderer.
 |---|---|
 | Outside the glass | Exactly the page without glass |
 | Inside, full size | 2 levels, for every pixel |
-| Inside, smaller copies (task 3.5) | 4 levels, for every pixel |
+| Inside, smaller copies (task 3.6) | 4 levels, for every pixel |
 
 There is no allowance for a few bad pixels.
 

@@ -96,7 +96,7 @@ Read the stage `README.md` first.
 
 ## Out of scope
 Any change to a renderer, except `blur` in the tests that write out a
-`Backdrop`. The example window (task 3.3). Pictures of names that no longer
+`Backdrop`. The example window (task 3.4). Pictures of names that no longer
 exist in `target/glass-screenshots`.
 
 ## Done when
