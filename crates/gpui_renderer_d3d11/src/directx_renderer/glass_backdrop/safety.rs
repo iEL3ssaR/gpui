@@ -59,6 +59,7 @@ fn setup() -> Result<(DirectXDevices, D3D11Renderer, Scene)> {
                 content_mask: ContentMask { bounds },
                 reach: ScaledPixels(4.),
             },
+            blur: ScaledPixels(0.),
             drawing: BackdropDrawing {
                 offset: point(ScaledPixels(-4.), ScaledPixels(-4.)),
             },
