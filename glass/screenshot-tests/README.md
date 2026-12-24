@@ -6,10 +6,22 @@ Run from the repository root in Developer PowerShell on Windows.
 cargo nextest run --locked -p glass-screenshot-tests --no-capture
 ```
 
-Each comparison prints the largest RGBA channel difference, how many pixels
-changed and how many exceeded 2 levels. For saved references, up to 4 pixels
-may exceed that limit. Image dimensions must match. The comparison and
-pixel shift tests run on every OS.
+Exact oracles and saved references print the largest RGBA channel difference,
+how many pixels changed and how many exceeded 2 levels. For saved references,
+up to 4 pixels may exceed that limit. Image dimensions must match. The
+comparison, Gaussian and pixel shift tests run on every OS.
+
+Use `check_blur` when comparing a rendered blur with the CPU Gaussian.
+Give `gaussian` a capture containing only what was painted before this pane,
+the visible column and row ranges and the standard deviation, all in device
+pixels. It returns just the blurred rectangle. Place that rectangle on the
+page without the pane to build the expected image.
+
+The check prints the largest RGBA difference inside and outside the rectangle
+even on success. Every channel must match exactly outside. Inside, every
+channel must be within the supplied limit (2 levels for full-size blur).
+No pixels are excused. Keep the exact oracle for sharp copies, zero blur
+and properties such as a flat colour staying unchanged.
 
 `backdrop_shifted` captures the content painted **before the glass** in
 the same window. The test copies those pixels 12 device pixels right and
@@ -39,8 +51,8 @@ device pixels in the test. Out-of-bounds reads fail the test.
 
 On failure, open `target/glass-screenshots/NAME-actual.png` and
 `NAME-diff.png`. An oracle failure also saves `NAME-oracle.png`. Pink
-marks any difference from the oracle or pixels over the channel limit
-for a saved reference. Yellow marks areas missing from either image,
+marks differences from an exact oracle or pixels exceeding the applicable
+blur or reference limit. Yellow marks areas missing from either image,
 including a missing or unreadable reference.
 Running that scene again removes its previous outputs.
 

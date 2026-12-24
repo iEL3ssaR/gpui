@@ -2,6 +2,7 @@ use std::{
     borrow::Cow,
     env, fs,
     io::ErrorKind,
+    ops::Range,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -14,7 +15,8 @@ use gpui_platform_windows::D3D11HeadlessRenderer;
 use image::RgbaImage;
 
 use crate::compare::{
-    CHANNEL_LIMIT, Differences, PIXEL_LIMIT, compare, diff_image, diff_image_with_limit,
+    CHANNEL_LIMIT, Differences, PIXEL_LIMIT, compare, compare_blur, diff_image,
+    diff_image_with_limit,
 };
 
 pub const FAMILY: &str = "IBM Plex Sans";
@@ -112,10 +114,11 @@ pub fn screenshot_against_oracle(
     view: impl Render + 'static,
     build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
+    let output = prepare_output(name)?;
     let (mut cx, window) = open_window(size, scale, view)?;
     let actual = capture(&mut cx, window)?;
     let expected = build_expected(&mut OracleViews { cx, window })?;
-    check_oracle(name, reference, size, scale, actual, expected)
+    check_oracle(name, reference, &output, size, scale, actual, expected)
 }
 
 /// Let the test drive both frames after the initial window and scale changes.
@@ -126,23 +129,24 @@ pub fn screenshot_after_update(
     update: impl FnOnce(&mut HeadlessAppContext, AnyWindowHandle) -> Result<()>,
     build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
+    let output = prepare_output(name)?;
     let (mut cx, window) = open_window(size, scale, gpui::EmptyView)?;
     update(&mut cx, window)?;
     // The test app drew the dirty window. Another draw would capture frame three.
     let actual = cx.capture_screenshot(window)?;
     let expected = build_expected(&mut OracleViews { cx, window })?;
-    check_oracle(name, None, size, scale, actual, expected)
+    check_oracle(name, None, &output, size, scale, actual, expected)
 }
 
 fn check_oracle(
     name: &str,
     reference: Option<&str>,
+    output: &Path,
     size: Size<Pixels>,
     scale: f32,
     actual: RgbaImage,
     expected: RgbaImage,
 ) -> Result<()> {
-    let output = prepare_output(name)?;
     let differences = compare(&actual, &expected);
     if let Some(diff) = &differences {
         print_differences(&format!("{name} oracle"), diff);
@@ -150,11 +154,7 @@ fn check_oracle(
     let dimensions =
         check_size(&actual, size, scale).and_then(|()| check_size(&expected, size, scale));
     if dimensions.is_err() || !differences.is_some_and(|diff| diff.changed_pixels == 0) {
-        fs::create_dir_all(&output)?;
-        actual.save(output.join(format!("{name}-actual.png")))?;
-        expected.save(output.join(format!("{name}-oracle.png")))?;
-        diff_image_with_limit(&actual, Some(&expected), 0)
-            .save(output.join(format!("{name}-diff.png")))?;
+        save_failure(name, output, &actual, &expected, |_, _| 0)?;
         dimensions.with_context(|| format!("{name}: see {}", output.display()))?;
         bail!(
             "{name}: expected an exact oracle match. See {}",
@@ -162,8 +162,59 @@ fn check_oracle(
         );
     }
     if let Some(reference) = reference {
-        check_reference(name, reference, &output, &actual)?;
+        check_reference(name, reference, output, &actual)?;
     }
+    Ok(())
+}
+
+fn check_blur(
+    name: &str,
+    output: &Path,
+    (size, scale): (Size<Pixels>, f32),
+    actual: &RgbaImage,
+    expected: &RgbaImage,
+    glass: (Range<u32>, Range<u32>),
+    limit: u8,
+) -> Result<()> {
+    let differences = compare_blur(actual, expected, &glass);
+    if let Some(diff) = &differences {
+        println!(
+            "{name} blur: max channel difference inside {}, outside {}",
+            diff.inside, diff.outside
+        );
+    }
+    let dimensions =
+        check_size(actual, size, scale).and_then(|()| check_size(expected, size, scale));
+    if dimensions.is_err() || !differences.is_some_and(|diff| diff.matches(limit)) {
+        let (columns, rows) = glass;
+        save_failure(name, output, actual, expected, |x, y| {
+            if columns.contains(&x) && rows.contains(&y) {
+                limit
+            } else {
+                0
+            }
+        })?;
+        dimensions.with_context(|| format!("{name}: see {}", output.display()))?;
+        bail!(
+            "{name}: allowed {limit} levels inside the glass and 0 outside. See {}",
+            output.display()
+        );
+    }
+    Ok(())
+}
+
+fn save_failure(
+    name: &str,
+    output: &Path,
+    actual: &RgbaImage,
+    expected: &RgbaImage,
+    limit: impl Fn(u32, u32) -> u8,
+) -> Result<()> {
+    fs::create_dir_all(output)?;
+    actual.save(output.join(format!("{name}-actual.png")))?;
+    expected.save(output.join(format!("{name}-oracle.png")))?;
+    diff_image_with_limit(actual, Some(expected), limit)
+        .save(output.join(format!("{name}-diff.png")))?;
     Ok(())
 }
 
@@ -239,4 +290,102 @@ fn check_reference(
         );
     }
     bail!("{name}: {reason}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{px, size};
+
+    #[test]
+    fn blur_failure_saves_only_region_violations_in_the_diff() -> Result<()> {
+        let name = "fake_blur_diff";
+        let output = prepare_output(name)?;
+        let expected = RgbaImage::new(4, 2);
+        let mut actual = expected.clone();
+        actual[(1, 0)][0] = 2;
+        let check = |image: &RgbaImage| {
+            check_blur(
+                name,
+                &output,
+                (size(px(4.), px(2.)), 1.),
+                image,
+                &expected,
+                (1..3, 0..1),
+                2,
+            )
+        };
+        let passing = check(&actual);
+        prepare_output(name)?;
+        actual[(2, 0)][1] = 3;
+        actual[(1, 1)][3] = 1;
+        let result = check(&actual);
+        let [saved, oracle, diff] = ["actual", "oracle", "diff"]
+            .map(|suffix| image::open(output.join(format!("{name}-{suffix}.png"))));
+        prepare_output(name)?;
+        passing?;
+        assert!(result.is_err());
+        assert_eq!(saved?.into_rgba8(), actual);
+        assert_eq!(oracle?.into_rgba8(), expected);
+        let diff = diff?.into_rgba8();
+        assert_eq!(diff[(1, 0)], diff[(0, 0)]);
+        assert_ne!(diff[(2, 0)], diff[(0, 0)]);
+        assert_eq!(diff[(1, 1)], diff[(2, 0)]);
+        Ok(())
+    }
+
+    fn check_cleanup(name: &str, run: impl FnOnce() -> Result<()>) -> Result<()> {
+        let output = prepare_output(name)?;
+        fs::create_dir_all(&output)?;
+        let files =
+            ["actual", "oracle", "diff"].map(|suffix| output.join(format!("{name}-{suffix}.png")));
+        let neighbours = [
+            output.join(format!("{name}_next-actual.png")),
+            output.join(format!("{name}-actual-actual.png")),
+        ];
+        for path in files.iter().chain(&neighbours) {
+            fs::write(path, b"old")?;
+        }
+        let result = run();
+        let stale = files.each_ref().map(|path| path.exists());
+        let kept = neighbours.each_ref().map(|path| fs::read(path).ok());
+        for path in files.iter().chain(&neighbours) {
+            if path.try_exists()? {
+                fs::remove_file(path)?;
+            }
+        }
+        assert_eq!(result.unwrap_err().to_string(), "deliberate failure");
+        assert_eq!(kept, [Some(b"old".to_vec()), Some(b"old".to_vec())]);
+        assert_eq!(stale, [false; 3]);
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_before_build_expected_fails() -> Result<()> {
+        let name = "fake_oracle_cleanup";
+        check_cleanup(name, || {
+            screenshot_against_oracle(
+                name,
+                None,
+                size(px(8.), px(8.)),
+                1.,
+                gpui::EmptyView,
+                |_| bail!("deliberate failure"),
+            )
+        })
+    }
+
+    #[test]
+    fn cleanup_before_update_fails() -> Result<()> {
+        let name = "fake_update_cleanup";
+        check_cleanup(name, || {
+            screenshot_after_update(
+                name,
+                size(px(8.), px(8.)),
+                1.,
+                |_, _| bail!("deliberate failure"),
+                |_| bail!("unexpected oracle call"),
+            )
+        })
+    }
 }

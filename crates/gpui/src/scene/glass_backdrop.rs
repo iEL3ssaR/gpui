@@ -8,8 +8,15 @@ pub struct Backdrop {
     pub order: DrawOrder,
     /// The region to copy from the scene.
     pub copy: BackdropCopy,
+    /// Gaussian standard deviation in device pixels. Zero leaves the copy sharp.
+    pub blur: ScaledPixels,
     /// How to draw the copied pixels.
     pub drawing: BackdropDrawing,
+}
+
+/// How far the Gaussian reads on either side of a pixel.
+pub fn blur_reach(blur: ScaledPixels) -> ScaledPixels {
+    (blur * 3.).ceil()
 }
 
 /// The geometry needed to capture the pixels behind a backdrop.
@@ -19,7 +26,7 @@ pub struct BackdropCopy {
     pub bounds: Bounds<ScaledPixels>,
     /// The clip applied to the visible backdrop.
     pub content_mask: ContentMask<ScaledPixels>,
-    /// How far to read beyond each edge of the visible backdrop.
+    /// Total reach beyond each visible edge, including the shader and blur.
     pub reach: ScaledPixels,
 }
 
@@ -69,6 +76,13 @@ mod tests {
     use super::*;
     use crate::{Corners, Quad, Scene, Underline, point, rgba};
 
+    #[test]
+    fn blur_reach_rounds_up_after_multiplication() {
+        assert_eq!(blur_reach(ScaledPixels(0.)), ScaledPixels(0.));
+        assert_eq!(blur_reach(ScaledPixels(6.2)), ScaledPixels(19.));
+        assert_eq!(blur_reach(ScaledPixels(64.)), ScaledPixels(192.));
+    }
+
     fn rect(left: f32, top: f32, right: f32, bottom: f32) -> Bounds<ScaledPixels> {
         Bounds::from_corners(
             point(ScaledPixels(left), ScaledPixels(top)),
@@ -85,6 +99,7 @@ mod tests {
                 content_mask: ContentMask { bounds },
                 reach: ScaledPixels(4.),
             },
+            blur: ScaledPixels(0.),
             drawing: BackdropDrawing {
                 offset: point(ScaledPixels(2.), ScaledPixels(-3.)),
             },

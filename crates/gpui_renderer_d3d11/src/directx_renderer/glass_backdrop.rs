@@ -281,6 +281,7 @@ mod tests {
                     content_mask: ContentMask { bounds },
                     reach: ScaledPixels(4.),
                 },
+                blur: ScaledPixels(0.),
                 drawing: BackdropDrawing {
                     offset: point(ScaledPixels(4.), ScaledPixels(0.)),
                 },
@@ -332,6 +333,7 @@ mod tests {
                 content_mask: ContentMask { bounds },
                 reach: ScaledPixels(8.),
             },
+            blur: ScaledPixels(0.),
             drawing: BackdropDrawing {
                 offset: point(ScaledPixels(8.), ScaledPixels(0.)),
             },

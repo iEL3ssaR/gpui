@@ -1,4 +1,38 @@
+use std::ops::Range;
+
 use image::{Rgba, RgbaImage};
+
+#[derive(Default)]
+pub struct BlurDifferences {
+    pub inside: u8,
+    pub outside: u8,
+}
+
+impl BlurDifferences {
+    pub fn matches(&self, limit: u8) -> bool {
+        self.inside <= limit && self.outside == 0
+    }
+}
+
+pub fn compare_blur(
+    actual: &RgbaImage,
+    expected: &RgbaImage,
+    (columns, rows): &(Range<u32>, Range<u32>),
+) -> Option<BlurDifferences> {
+    if actual.dimensions() != expected.dimensions() {
+        return None;
+    }
+    let mut differences = BlurDifferences::default();
+    for (x, y, pixel) in actual.enumerate_pixels() {
+        let maximum = if columns.contains(&x) && rows.contains(&y) {
+            &mut differences.inside
+        } else {
+            &mut differences.outside
+        };
+        *maximum = (*maximum).max(pixel_difference(pixel, &expected[(x, y)]));
+    }
+    Some(differences)
+}
 
 // Rounding to 8 bits can shift an entire rectangle by one level. Contrast
 // correction after glyph texture sampling can amplify that, so allow two
@@ -46,13 +80,13 @@ pub fn compare(actual: &RgbaImage, reference: &RgbaImage) -> Option<Differences>
 }
 
 pub fn diff_image(actual: &RgbaImage, reference: Option<&RgbaImage>) -> RgbaImage {
-    diff_image_with_limit(actual, reference, CHANNEL_LIMIT)
+    diff_image_with_limit(actual, reference, |_, _| CHANNEL_LIMIT)
 }
 
 pub fn diff_image_with_limit(
     actual: &RgbaImage,
     reference: Option<&RgbaImage>,
-    limit: u8,
+    limit: impl Fn(u32, u32) -> u8,
 ) -> RgbaImage {
     let (width, height) = reference.map_or((0, 0), RgbaImage::dimensions);
     RgbaImage::from_fn(
@@ -62,12 +96,44 @@ pub fn diff_image_with_limit(
             let a = actual.get_pixel_checked(x, y);
             let b = reference.and_then(|image| image.get_pixel_checked(x, y));
             match (a, b) {
-                (Some(a), Some(b)) if pixel_difference(a, b) > limit => Rgba([255, 40, 100, 255]),
+                (Some(a), Some(b)) if pixel_difference(a, b) > limit(x, y) => {
+                    Rgba([255, 40, 100, 255])
+                }
                 (Some(_), None) | (None, Some(_)) => Rgba([255, 190, 0, 255]),
                 _ => Rgba([20, 24, 32, 255]),
             }
         },
     )
+}
+
+#[test]
+fn blur_accepts_exactly_the_inside_limit() {
+    let expected = RgbaImage::new(4, 3);
+    let mut actual = expected.clone();
+    actual[(2, 1)][3] = 2;
+    let diff = compare_blur(&actual, &expected, &(1..3, 1..2)).unwrap();
+    assert_eq!((diff.inside, diff.outside), (2, 0));
+    assert!(diff.matches(2));
+}
+
+#[test]
+fn blur_rejects_one_excess_level_inside() {
+    let expected = RgbaImage::new(4, 3);
+    let mut actual = expected.clone();
+    actual[(1, 1)][0] = 3;
+    let diff = compare_blur(&actual, &expected, &(1..3, 1..2)).unwrap();
+    assert_eq!((diff.inside, diff.outside), (3, 0));
+    assert!(!diff.matches(2));
+}
+
+#[test]
+fn blur_rejects_one_changed_level_outside() {
+    let expected = RgbaImage::new(4, 3);
+    let mut actual = expected.clone();
+    actual[(3, 1)][3] = 1;
+    let diff = compare_blur(&actual, &expected, &(1..3, 1..2)).unwrap();
+    assert_eq!((diff.inside, diff.outside), (0, 1));
+    assert!(!diff.matches(2));
 }
 
 #[test]
