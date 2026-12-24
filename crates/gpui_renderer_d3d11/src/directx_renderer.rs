@@ -149,6 +149,7 @@ struct DirectXResources {
 
 struct DirectXRenderPipelines {
     backdrop_pipeline: PipelineState<glass_backdrop::Instance>,
+    blur_pipeline: Option<PipelineState<glass_backdrop::blur::Instance>>,
     shadow_pipeline: PipelineState<Shadow>,
     quad_pipeline: PipelineState<Quad>,
     opaque_quad_pipeline: OpaqueQuadPipeline,
@@ -1152,6 +1153,7 @@ impl DirectXRenderPipelines {
 
         Ok(Self {
             backdrop_pipeline: glass_backdrop::pipeline(device)?,
+            blur_pipeline: None,
             shadow_pipeline,
             quad_pipeline,
             opaque_quad_pipeline,
@@ -1922,6 +1924,7 @@ pub(crate) mod shader_resources {
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
     pub(crate) enum ShaderModule {
         GlassBackdrop,
+        GlassBlur,
         Quad,
         OpaqueQuad,
         Shadow,
@@ -1952,6 +1955,8 @@ pub(crate) mod shader_resources {
             (ShaderModule::GlassBackdrop, ShaderStage::Fragment) => {
                 compiled_shader!("glass_backdrop_ps")
             }
+            (ShaderModule::GlassBlur, ShaderStage::Vertex) => compiled_shader!("glass_blur_vs"),
+            (ShaderModule::GlassBlur, ShaderStage::Fragment) => compiled_shader!("glass_blur_ps"),
             (ShaderModule::Quad, ShaderStage::Vertex) => compiled_shader!("quad_vs"),
             (ShaderModule::Quad, ShaderStage::Fragment) => compiled_shader!("quad_ps"),
             (ShaderModule::OpaqueQuad, ShaderStage::Vertex) => compiled_shader!("opaque_quad_vs"),

@@ -167,6 +167,25 @@ fn check_oracle(
     Ok(())
 }
 
+pub fn screenshot_blur(
+    name: &str,
+    reference: Option<&str>,
+    (size, scale): (Size<Pixels>, f32),
+    view: impl Render + 'static,
+    glass: (Range<u32>, Range<u32>),
+    build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
+) -> Result<()> {
+    let output = prepare_output(name)?;
+    let (mut cx, window) = open_window(size, scale, view)?;
+    let actual = capture(&mut cx, window)?;
+    let expected = build_expected(&mut OracleViews { cx, window })?;
+    check_blur(name, &output, (size, scale), &actual, &expected, glass, 2)?;
+    if let Some(reference) = reference {
+        check_reference_with_limit(name, reference, &output, &actual, Some(4))?;
+    }
+    Ok(())
+}
+
 fn check_blur(
     name: &str,
     output: &Path,
@@ -247,6 +266,16 @@ fn check_reference(
     output: &Path,
     actual: &RgbaImage,
 ) -> Result<()> {
+    check_reference_with_limit(name, reference_name, output, actual, None)
+}
+
+fn check_reference_with_limit(
+    name: &str,
+    reference_name: &str,
+    output: &Path,
+    actual: &RgbaImage,
+    strict_max: Option<u8>,
+) -> Result<()> {
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
     let path = references.join(format!("{reference_name}.png"));
     let actual_path = output.join(format!("{name}-actual.png"));
@@ -262,20 +291,32 @@ fn check_reference(
             ),
             Some(diff) => {
                 print_differences(name, &diff);
-                if diff.matches() {
-                    return Ok(());
+                if let Some(limit) = strict_max {
+                    if diff.max_channel <= limit {
+                        return Ok(());
+                    }
+                    format!("largest difference {}, allowed {limit}", diff.max_channel)
+                } else {
+                    if diff.matches() {
+                        return Ok(());
+                    }
+                    format!(
+                        "{} pixels over the channel limit, allowed {PIXEL_LIMIT}",
+                        diff.over_limit
+                    )
                 }
-                format!(
-                    "{} pixels over the channel limit, allowed {PIXEL_LIMIT}",
-                    diff.over_limit
-                )
             }
         },
     };
 
     fs::create_dir_all(output)?;
     actual.save(&actual_path)?;
-    diff_image(actual, reference.as_ref().ok()).save(&diff_path)?;
+    let reference = reference.as_ref().ok();
+    match strict_max {
+        Some(limit) => diff_image_with_limit(actual, reference, |_, _| limit),
+        None => diff_image(actual, reference),
+    }
+    .save(&diff_path)?;
     eprintln!(
         "actual: {}\ndiff: {}",
         actual_path.display(),
