@@ -8,10 +8,15 @@ cargo nextest run --locked -p glass-screenshot-tests --no-capture
 
 Exact oracles and saved references print the largest RGBA channel difference,
 how many pixels changed and how many exceeded 2 levels. For saved references,
-up to 4 pixels may exceed that limit. Image dimensions must match. The
-comparison, Gaussian and pixel shift tests run on every OS.
+up to 4 pixels may exceed that limit in the original scenes. For blurred
+references, every channel of every pixel must be within 4 levels of the
+reference. Image dimensions must match. The comparison, Gaussian and
+pixel shift tests run on every OS.
 
-Use `check_blur` when comparing a rendered blur with the CPU Gaussian.
+Use `screenshot_blur` to capture a scene and run `check_blur` against the CPU
+Gaussian. The Gaussian comparison must pass before the test checks or
+writes a blurred reference.
+
 Give `gaussian` a capture containing only what was painted before this pane,
 the visible column and row ranges and the standard deviation, all in device
 pixels. It returns just the blurred rectangle. Place that rectangle on the
@@ -60,8 +65,8 @@ Running that scene again removes its previous outputs.
 
 Use the full test name, `scenes::rectangles`, `scenes::paragraph`,
 `scenes::backdrop_shifted`, `scenes::backdrop_at_window_edge`,
-`scenes::backdrop_reach_after`, `scenes::backdrop_reach_before` or
-`scenes::backdrop_in_layer`.
+`scenes::backdrop_reach_after`, `scenes::backdrop_reach_before`,
+`scenes::backdrop_in_layer` or `scenes::blur::blur_paragraph`.
 
 ```powershell
 try {

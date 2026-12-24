@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SHADER_MODULES: [&str; 9] = [
+const SHADER_MODULES: [&str; 10] = [
     "quad",
     "opaque_quad",
     "shadow",
@@ -15,6 +15,7 @@ const SHADER_MODULES: [&str; 9] = [
     "subpixel_sprite",
     "polychrome_sprite",
     "glass_backdrop",
+    "glass_blur",
 ];
 
 /// Pairs of (entry point suffix, compiled file suffix).
@@ -34,6 +35,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/shaders.hlsl");
     println!("cargo:rerun-if-changed=src/glass_backdrop.hlsl");
+    println!("cargo:rerun-if-changed=src/glass_blur.hlsl");
     println!("cargo:rerun-if-env-changed=GPUI_FXC_PATH");
     println!("cargo:rerun-if-env-changed=GPUI_SHADERS_DIR");
 
@@ -112,6 +114,7 @@ mod shader_compilation {
         for module in super::SHADER_MODULES {
             let shader_path = src.join(match module {
                 "glass_backdrop" => "glass_backdrop.hlsl",
+                "glass_blur" => "glass_blur.hlsl",
                 _ => "shaders.hlsl",
             });
             for (entry_point_suffix, file_suffix) in super::SHADER_STAGES {

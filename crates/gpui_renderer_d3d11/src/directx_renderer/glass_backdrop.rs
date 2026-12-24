@@ -1,3 +1,5 @@
+pub(super) mod blur;
+
 use std::mem::{offset_of, size_of};
 use std::ops::Range;
 
@@ -16,8 +18,9 @@ use super::{
     ShaderModule, create_opaque_blend_state,
 };
 
-/// One allocation per renderer, reused until the next frame without backdrops or a resize.
+/// The sharp copy and optional blur targets grow and drop together.
 pub(super) struct Scratch {
+    blur: Option<blur::Targets>,
     texture: ID3D11Texture2D,
     view: ID3D11ShaderResourceView,
     width: u32,
@@ -50,6 +53,7 @@ impl Scratch {
         // shader-resource binding support a default view of the single mip.
         unsafe { device.CreateShaderResourceView(&texture, None, Some(&mut view))? };
         Ok(Self {
+            blur: None,
             texture,
             view: view.context("creating backdrop shader resource view")?,
             width,
@@ -204,6 +208,7 @@ impl D3D11Renderer {
             let resources = self.resources.as_mut().context("resources missing")?;
             let devices = self.devices.as_ref().context("devices missing")?;
             if let Some(copy) = resources.copy_backdrop(devices, backdrop)? {
+                let copy = self.blur_backdrop(copy, backdrop.blur)?;
                 // Consume each copy before the next one reuses the texture.
                 self.draw_backdrop(copy, backdrop)?;
             }
@@ -257,7 +262,7 @@ mod tests {
 
     const BLACK: [f32; 4] = [0., 0., 0., 1.];
 
-    fn scene(backdrop_size: Option<(f32, f32)>) -> Scene {
+    pub(super) fn scene(backdrop_size: Option<(f32, f32)>) -> Scene {
         let mut scene = Scene::default();
         let bounds = Bounds::new(
             point(ScaledPixels(0.), ScaledPixels(0.)),
@@ -291,7 +296,7 @@ mod tests {
         scene
     }
 
-    fn scratch(renderer: &D3D11Renderer) -> Option<&Scratch> {
+    pub(super) fn scratch(renderer: &D3D11Renderer) -> Option<&Scratch> {
         renderer
             .resources
             .as_ref()
@@ -300,7 +305,7 @@ mod tests {
             .as_ref()
     }
 
-    fn offscreen_renderer() -> Result<D3D11Renderer> {
+    pub(super) fn offscreen_renderer() -> Result<D3D11Renderer> {
         D3D11Renderer::new_offscreen(
             &DirectXDevices::new()?,
             FontRenderingParams {

@@ -1,3 +1,4 @@
+mod blur;
 mod glass_stack;
 mod solid_rectangles;
 
