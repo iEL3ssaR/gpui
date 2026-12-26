@@ -87,6 +87,20 @@ pub struct OracleViews {
 }
 
 impl OracleViews {
+    pub fn new(size: Size<Pixels>, scale: f32) -> Result<Self> {
+        let (cx, window) = open_window(size, scale, gpui::EmptyView)?;
+        Ok(Self { cx, window })
+    }
+
+    /// Read the scene already drawn by the parent update, without drawing frame three.
+    pub fn after_update(
+        &mut self,
+        update: impl FnOnce(&mut HeadlessAppContext, AnyWindowHandle) -> Result<()>,
+    ) -> Result<RgbaImage> {
+        update(&mut self.cx, self.window)?;
+        self.cx.capture_screenshot(self.window)
+    }
+
     pub fn capture(&mut self, view: impl Render + 'static) -> Result<RgbaImage> {
         // Opening another window would create a new D3D11 device.
         self.cx.update_window(self.window, |_, window, app| {
@@ -130,11 +144,9 @@ pub fn screenshot_after_update(
     build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
     let output = prepare_output(name)?;
-    let (mut cx, window) = open_window(size, scale, gpui::EmptyView)?;
-    update(&mut cx, window)?;
-    // The test app drew the dirty window. Another draw would capture frame three.
-    let actual = cx.capture_screenshot(window)?;
-    let expected = build_expected(&mut OracleViews { cx, window })?;
+    let mut views = OracleViews::new(size, scale)?;
+    let actual = views.after_update(update)?;
+    let expected = build_expected(&mut views)?;
     check_oracle(name, None, &output, size, scale, actual, expected)
 }
 
@@ -186,7 +198,7 @@ pub fn screenshot_blur(
     Ok(())
 }
 
-fn check_blur(
+pub fn check_blur(
     name: &str,
     output: &Path,
     (size, scale): (Size<Pixels>, f32),
@@ -244,7 +256,7 @@ fn print_differences(name: &str, diff: &Differences) {
     );
 }
 
-fn prepare_output(name: &str) -> Result<PathBuf> {
+pub fn prepare_output(name: &str) -> Result<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace = root.ancestors().nth(2).context("missing workspace root")?;
     let output = workspace.join("target").join("glass-screenshots");

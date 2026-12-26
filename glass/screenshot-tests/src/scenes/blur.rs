@@ -1,13 +1,97 @@
+mod cached;
+mod mixed;
+mod motion;
 mod order;
+mod stack;
 
 use std::ops::Range;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use gpui::{Bounds, Window, canvas, div, point, prelude::*, px, rgb, size};
+use image::RgbaImage;
 
 use super::{Paragraph, Rectangles};
 use crate::oracle::gaussian;
 use crate::screenshot::{screenshot_against_oracle, screenshot_blur};
+
+type Region = (Range<u32>, Range<u32>);
+
+fn region([x, y, w, h]: [u32; 4], scale: u32) -> Region {
+    (x * scale..(x + w) * scale, y * scale..(y + h) * scale)
+}
+
+fn crop(image: &RgbaImage, (x, y): &Region) -> RgbaImage {
+    image::imageops::crop_imm(image, x.start, y.start, x.end - x.start, y.end - y.start).to_image()
+}
+
+fn with_blur(before: &RgbaImage, (x, y): &Region, sigma: f64) -> RgbaImage {
+    let mut expected = before.clone();
+    let blurred = gaussian(before, x.clone(), y.clone(), sigma);
+    image::imageops::replace(&mut expected, &blurred, x.start.into(), y.start.into());
+    expected
+}
+
+/// Check a single stage against the last capture before that pane.
+fn check_stage(
+    name: &str,
+    actual: &RgbaImage,
+    before: &RgbaImage,
+    glass: &Region,
+    sigma: f64,
+) -> Result<RgbaImage> {
+    let expected = with_blur(before, glass, sigma);
+    let diff = crate::compare::compare_blur(actual, &expected, glass).expect("same window size");
+    println!(
+        "{name}: Gaussian inside {}, outside {}",
+        diff.inside, diff.outside
+    );
+    ensure!(
+        diff.matches(if sigma == 0. { 0 } else { 2 }),
+        "{name} failed Gaussian check"
+    );
+    Ok(expected)
+}
+
+fn maximum(a: &RgbaImage, b: &RgbaImage) -> u8 {
+    crate::compare::compare(a, b)
+        .expect("same image size")
+        .max_channel
+}
+
+/// Count only visible pixels where a missing or premature draw changes the blur.
+fn wrong_order(
+    name: &str,
+    right: &RgbaImage,
+    wrong_input: &RgbaImage,
+    (x, y): &Region,
+    sigma: f64,
+    covered: Option<&Region>,
+) -> Result<()> {
+    let wrong = gaussian(wrong_input, x.clone(), y.clone(), sigma);
+    let mut count = 0;
+    let mut max = 0;
+    for (i, j, pixel) in wrong.enumerate_pixels() {
+        let at = (x.start + i, y.start + j);
+        if covered.is_some_and(|(cols, rows)| cols.contains(&at.0) && rows.contains(&at.1)) {
+            continue;
+        }
+        let delta = pixel
+            .0
+            .into_iter()
+            .zip(right[at].0)
+            .map(|(a, b)| a.abs_diff(b))
+            .max()
+            .unwrap();
+        max = max.max(delta);
+        count += usize::from(delta >= 40);
+    }
+    println!("{name}: wrong input differs by >=40 on {count} pixels, max {max}");
+    ensure!(
+        count >= 100,
+        "{name}: too few pixels reveal the wrong input"
+    );
+    Ok(())
+}
 
 #[derive(Clone, Copy)]
 enum Page {

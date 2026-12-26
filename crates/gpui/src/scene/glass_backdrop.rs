@@ -72,6 +72,9 @@ impl From<Backdrop> for Primitive {
 }
 
 #[cfg(test)]
+mod layout;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Corners, Quad, Scene, Underline, point, rgba};
@@ -171,6 +174,82 @@ mod tests {
     fn labels(mut scene: Scene) -> Vec<String> {
         scene.finish();
         scene.batches().map(|batch| batch.label()).collect()
+    }
+
+    #[test]
+    fn mixed_blur_batches() {
+        use crate::PrimitiveBatch;
+
+        for (scale, reaches) in [
+            (1., [60, 9, 32, 36, 30, 11]),
+            (2., [120, 18, 64, 71, 60, 21]),
+        ] {
+            let scaled = |[x, y, w, h]: [u32; 4]| {
+                rect(
+                    x as f32 * scale,
+                    y as f32 * scale,
+                    (x + w) as f32 * scale,
+                    (y + h) as f32 * scale,
+                )
+            };
+            for close in [false, true] {
+                let mut scene = Scene::default();
+                let bounds = scaled([0, 0, layout::width(close), layout::HEIGHT]);
+                let panes = layout::panes(close);
+                scene.insert_primitive(quad(bounds));
+                for pane in panes {
+                    scene.insert_primitive(quad(scaled(pane.block())));
+                }
+                for (pane, reach) in panes.into_iter().zip(reaches) {
+                    let blur = ScaledPixels(pane.sigma * scale);
+                    let copy = BackdropCopy {
+                        bounds: scaled(pane.bounds),
+                        content_mask: ContentMask { bounds },
+                        reach: ScaledPixels(pane.extra as f32 * scale) + blur_reach(blur),
+                    };
+                    assert_eq!(copy.reach, ScaledPixels(reach as f32));
+                    scene.insert_primitive(Backdrop {
+                        order: 0,
+                        copy,
+                        blur,
+                        drawing: BackdropDrawing {
+                            offset: Default::default(),
+                        },
+                    });
+                }
+                for (i, pane) in scene.backdrops.iter().enumerate() {
+                    assert_eq!(pane.order, if close { i as u32 + 1 } else { 1 });
+                    for (j, other) in scene.backdrops.iter().enumerate() {
+                        if i != j {
+                            assert!(!pane.read_bounds().intersects(&other.copy.bounds));
+                            assert_eq!(
+                                pane.read_bounds().intersects(&other.read_bounds()),
+                                close && i.abs_diff(j) == 1
+                            );
+                        }
+                    }
+                }
+                scene.finish();
+                let ranges = scene
+                    .batches()
+                    .filter_map(|batch| match batch {
+                        PrimitiveBatch::Backdrops(range) => Some(range),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                println!("{scale}x close={close}: {ranges:?}");
+                if close {
+                    assert_eq!(ranges, [0..1, 1..2, 2..3, 3..4, 4..5, 5..6]);
+                } else {
+                    assert_eq!(ranges.len(), 1);
+                    assert_eq!(ranges[0], 0..6);
+                }
+                for (actual, pane) in scene.backdrops.iter().zip(panes) {
+                    assert_eq!(actual.copy.bounds, scaled(pane.bounds));
+                    assert_eq!(actual.blur, ScaledPixels(pane.sigma * scale));
+                }
+            }
+        }
     }
 
     fn check_pair(left: f32, in_layer: bool, orders: [DrawOrder; 2], batches: &[&str]) {
