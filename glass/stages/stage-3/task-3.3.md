@@ -488,8 +488,43 @@ Microsoft Basic Render Driver. Cargo warned about the duplicate renderer
 and selected the copy. The temporary workspace reported unused dependencies.
 The root manifest still warns about `workspace.package.publish`.
 
-**GitHub was skipped as requested.** Its maxima and whether the debug
-layer was active there remain unknown. I tested Windows only.
+### GitHub screenshot results
+
+The supplied GitHub log for 26 December 2026 shows **50 passed, 0 skipped**
+in 14.051 seconds on Microsoft Basic Render Driver (WARP), Direct3D 11.1.
+Nextest run ID `2c68332b-1eb7-4c7b-86ad-c67c08815739`.
+
+```powershell
+cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast
+```
+
+All screenshot measurements matched local WARP. Gaussian maxima are
+inside / outside the pane. For the four later items the Gaussian checks
+the glass alone and the exact comparison checks the full scene. The
+last column counts exposed pixels that differed by at least 40 levels
+in the deliberately wrong CPU picture and gives the largest difference.
+
+| Test | Gaussian max | Exact max | Wrong order, pixels / max |
+|---|---:|---:|---:|
+| `blur_at_window_edge` | 1 / 0 | — | — |
+| `blur_paragraph` | 1 / 0 | — | — |
+| `blur_rectangles` | 1 / 0 | — | — |
+| `blur_strongest` | 2 / 0 | — | — |
+| `blur_flat` at 3 and 20 | — | 0 each | — |
+| `blur_zero` | — | 0 | — |
+| `blur_after_neighbor` | 1 / 0 | — | 464 / 102 |
+| `blur_before_neighbor` | 1 / 0 | 0 | 464 / 102 |
+| `blur_in_layer` | 1 / 0 | 0 | 1,088 / 119 |
+| `blur_under_solid` | 1 / 0 | 0 | 1,088 / 119 |
+| `blur_under_text` | 1 / 0 | 0 | 1,848 / 95 |
+
+The saved `blur_paragraph` PNG differed by one level on 14,617 pixels.
+All 16 stage 2 exact comparisons measured **0, 0, 0**. The earlier saved
+references matched the local WARP counts above.
+
+The supplied log covers only `glass-screenshot-tests`. The separate
+`gpui_renderer_d3d11` log is still needed for the two translucent blur
+maxima and to confirm whether the D3D11 debug layer was active on GitHub.
 
 ### Changed lines under `crates/`
 
