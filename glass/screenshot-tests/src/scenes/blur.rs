@@ -1,3 +1,5 @@
+mod order;
+
 use std::ops::Range;
 
 use anyhow::Result;
