@@ -6,7 +6,8 @@ use gpui::{
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, D3D11_CREATE_DEVICE_DEBUG, D3D11_MESSAGE,
     D3D11_MESSAGE_SEVERITY_CORRUPTION, D3D11_MESSAGE_SEVERITY_ERROR,
-    D3D11_MESSAGE_SEVERITY_WARNING, ID3D11DeviceContext, ID3D11InfoQueue, ID3D11ShaderResourceView,
+    D3D11_MESSAGE_SEVERITY_WARNING, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, D3D11_VIEWPORT,
+    ID3D11DeviceContext, ID3D11InfoQueue, ID3D11ShaderResourceView,
 };
 use windows::core::{IUnknown, Interface};
 
@@ -44,22 +45,23 @@ fn setup() -> Result<(DirectXDevices, D3D11Renderer, Scene)> {
     });
     // The second copy fits the first allocation, but its source extends
     // four pixels past the right and bottom edges before clipping.
-    for bounds in [
-        rect(8., 8., 24., 16.),
-        rect(48., 36., 16., 12.),
+    for (bounds, sigma) in [
+        (rect(8., 8., 24., 16.), 1.),
+        (rect(48., 36., 16., 12.), 0.),
         // Three overlapping panes reuse that allocation across batches.
-        rect(8., 33., 14., 10.),
-        rect(14., 33., 14., 10.),
-        rect(20., 33., 14., 10.),
+        (rect(8., 33., 14., 10.), 1.),
+        (rect(14., 33., 14., 10.), 0.),
+        (rect(20., 33., 14., 10.), 1.),
     ] {
+        let blur = ScaledPixels(sigma);
         scene.insert_primitive(Backdrop {
             order: 0,
             copy: BackdropCopy {
                 bounds,
                 content_mask: ContentMask { bounds },
-                reach: ScaledPixels(4.),
+                reach: ScaledPixels(4.) + gpui::blur_reach(blur),
             },
-            blur: ScaledPixels(0.),
+            blur,
             drawing: BackdropDrawing {
                 offset: point(ScaledPixels(-4.), ScaledPixels(-4.)),
             },
@@ -84,12 +86,17 @@ fn backdrop_shader_inputs() -> Result<()> {
     let (devices, mut renderer, scene) = setup()?;
     for frame in 0..2 {
         renderer.render(&scene, BLACK)?;
-        let scratch = renderer
-            .resources
+        let resources = renderer.resources.as_ref().context("missing resources")?;
+        let scratch = resources
+            .backdrop_scratch
             .as_ref()
-            .and_then(|resources| resources.backdrop_scratch.as_ref())
             .context("no backdrop copy was allocated")?;
-        let copy: IUnknown = scratch.texture.cast()?;
+        let [horizontal, vertical] = scratch
+            .blur
+            .as_ref()
+            .context("no blur targets")?
+            .resources()?;
+        let textures = [scratch.texture.cast::<IUnknown>()?, horizontal, vertical];
         for (stage, get_views) in stages {
             let mut views = [const { None }; D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as usize];
             // SAFETY: The array covers all slots starting at zero. Each returned
@@ -100,8 +107,8 @@ fn backdrop_shader_inputs() -> Result<()> {
                 // SAFETY: The view keeps its underlying resource alive.
                 let resource: IUnknown = unsafe { view.GetResource()? }.cast()?;
                 ensure!(
-                    resource != copy,
-                    "frame {frame}, {stage} slot {slot} still holds the copy"
+                    !textures.contains(&resource),
+                    "frame {frame}, {stage} slot {slot} still holds a backdrop texture"
                 );
             }
             if matches!(stage, "VS" | "PS") {
@@ -111,6 +118,36 @@ fn backdrop_shader_inputs() -> Result<()> {
                 );
             }
         }
+        let mut targets = [const { None }; D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as usize];
+        let mut depth = None;
+        let mut viewport = D3D11_VIEWPORT::default();
+        let mut count = 1;
+        // SAFETY: The slices and output pointers cover the requested slots.
+        // The returned views own their references through the checks below.
+        unsafe {
+            devices
+                .device_context
+                .OMGetRenderTargets(Some(&mut targets), Some(&mut depth));
+            devices
+                .device_context
+                .RSGetViewports(&mut count, Some(&mut viewport));
+        }
+        assert!(targets[0].is_some() && targets[1..].iter().all(Option::is_none));
+        assert_eq!(targets[0], resources.render_target_view);
+        assert!(depth.is_some());
+        assert_eq!(depth, resources.depth_stencil_view);
+        // The last pane follows the only quad, so its fixed depth is 1.
+        assert_eq!(count, 1);
+        assert_eq!(
+            viewport,
+            D3D11_VIEWPORT {
+                Width: 64.,
+                Height: 48.,
+                MinDepth: 1.,
+                MaxDepth: 1.,
+                ..Default::default()
+            }
+        );
         renderer.check_device()?;
     }
     Ok(())
@@ -119,6 +156,7 @@ fn backdrop_shader_inputs() -> Result<()> {
 #[test]
 fn backdrop_debug_layer() -> Result<()> {
     let (devices, mut renderer, scene) = setup()?;
+    println!("Offscreen adapter: {}", renderer.gpu_specs()?.device_name);
     // SAFETY: The renderer and its device are alive throughout both frames.
     let flags = unsafe { devices.device.GetCreationFlags() };
     if flags & D3D11_CREATE_DEVICE_DEBUG.0 == 0 {
@@ -138,22 +176,18 @@ fn backdrop_debug_layer() -> Result<()> {
         let rendered = renderer.render(&scene, BLACK);
         renderer.flush();
         // WARP can lose the device on an invalid copy. Print the cause first.
-        let warnings = report_messages(&queue, frame)?;
+        let messages = report_messages(&queue, frame)?;
         rendered?;
         renderer.check_device()?;
-        ensure!(
-            warnings == 0,
-            "frame {frame}: {warnings} D3D11 warnings or errors"
-        );
+        ensure!(messages == 0, "frame {frame}: {messages} D3D11 messages");
     }
     Ok(())
 }
 
-fn report_messages(queue: &ID3D11InfoQueue, frame: usize) -> Result<usize> {
+fn report_messages(queue: &ID3D11InfoQueue, frame: usize) -> Result<u64> {
     // SAFETY: No other thread reads or clears this device's queue.
     let count = unsafe { queue.GetNumStoredMessagesAllowedByRetrievalFilter() };
     println!("frame {frame}: {count} D3D11 messages");
-    let mut warnings = 0;
     for index in 0..count {
         let mut bytes = 0;
         // SAFETY: A null message requests the required buffer size for this index.
@@ -169,7 +203,6 @@ fn report_messages(queue: &ID3D11InfoQueue, frame: usize) -> Result<usize> {
                 | D3D11_MESSAGE_SEVERITY_ERROR
                 | D3D11_MESSAGE_SEVERITY_CORRUPTION
         ) {
-            warnings += 1;
             let description = if message.pDescription.is_null() {
                 "<no description>".into()
             } else {
@@ -190,5 +223,96 @@ fn report_messages(queue: &ID3D11InfoQueue, frame: usize) -> Result<usize> {
     }
     // SAFETY: All messages for this frame have been read.
     unsafe { queue.ClearStoredMessages() };
-    Ok(warnings)
+    Ok(count)
+}
+
+// Headless screenshots always clear to opaque black. Use the same offscreen
+// target twice with a transparent clear so readback includes the real alpha.
+fn translucent_red(width: f32) -> Result<(image::RgbaImage, image::RgbaImage)> {
+    let mut renderer = super::tests::offscreen_renderer()?;
+    renderer.try_resize(size(DevicePixels(64), DevicePixels(48)))?;
+    let bounds = |w| {
+        Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(0.)),
+            size(ScaledPixels(w), ScaledPixels(48.)),
+        )
+    };
+    let mut capture = |glass| -> Result<_> {
+        let mut scene = Scene::default();
+        let mask = ContentMask {
+            bounds: bounds(64.),
+        };
+        scene.insert_primitive(Quad {
+            bounds: bounds(width),
+            content_mask: mask,
+            background: gpui::rgba(0xff000080).into(),
+            ..Default::default()
+        });
+        if glass {
+            let blur = ScaledPixels(3.);
+            scene.insert_primitive(Backdrop {
+                order: 0,
+                copy: BackdropCopy {
+                    bounds: mask.bounds,
+                    content_mask: mask,
+                    reach: gpui::blur_reach(blur),
+                },
+                blur,
+                drawing: BackdropDrawing {
+                    offset: Default::default(),
+                },
+            });
+        }
+        scene.finish();
+        renderer.render(&scene, [0.; 4])?;
+        renderer.read_render_target()
+    };
+    Ok((capture(false)?, capture(true)?))
+}
+
+#[test]
+fn blur_translucent_flat() -> Result<()> {
+    let (sharp, blurred) = translucent_red(64.)?;
+    let alpha = sharp[(0, 0)][3];
+    assert!((1..255).contains(&alpha));
+    assert!(sharp.pixels().all(|p| p.0 == [alpha, 0, 0, alpha]));
+    let maximum = sharp
+        .iter()
+        .zip(blurred.iter())
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    println!("flat red: alpha {alpha}, max RGBA difference {maximum}");
+    assert_eq!(maximum, 0);
+    Ok(())
+}
+
+#[test]
+fn blur_translucent_edge() -> Result<()> {
+    let (sharp, blurred) = translucent_red(32.)?;
+    let alpha = sharp[(0, 0)][3];
+    assert!((1..255).contains(&alpha));
+    for (x, _, pixel) in sharp.enumerate_pixels() {
+        let a = if x < 32 { alpha } else { 0 };
+        assert_eq!(pixel.0, [a, 0, 0, a]);
+    }
+    let maximum = blurred.pixels().map(|p| p[0].abs_diff(p[3])).max().unwrap();
+    println!("red edge: alpha {alpha}, max red/alpha difference {maximum}");
+    assert_eq!(maximum, 0);
+    for y in 0..blurred.height() {
+        let mut previous = alpha;
+        for x in 0..blurred.width() {
+            let pixel = blurred[(x, y)];
+            let a = pixel[3];
+            assert_eq!(pixel.0, [a, 0, 0, a]);
+            assert!(a <= previous, "alpha increased at {x},{y}");
+            previous = a;
+        }
+        assert_eq!(blurred[(0, y)][3], alpha);
+        assert_eq!(previous, 0);
+        // The fall must cross the original edge in both directions.
+        assert!((1..alpha).contains(&blurred[(31, y)][3]));
+        assert!((1..alpha).contains(&blurred[(32, y)][3]));
+    }
+    Ok(())
 }

@@ -41,6 +41,21 @@ pub(super) struct Targets {
     vertical: Target,
 }
 
+#[cfg(test)]
+impl Targets {
+    pub(super) fn resources(&self) -> Result<[windows::core::IUnknown; 2]> {
+        use windows::core::Interface;
+
+        // SAFETY: Each view keeps its underlying texture alive.
+        unsafe {
+            Ok([
+                self.horizontal.input.GetResource()?.cast()?,
+                self.vertical.input.GetResource()?.cast()?,
+            ])
+        }
+    }
+}
+
 // Both views keep their single-mip texture alive.
 struct Target {
     input: ID3D11ShaderResourceView,

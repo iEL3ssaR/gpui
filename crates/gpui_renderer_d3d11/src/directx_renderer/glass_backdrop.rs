@@ -263,6 +263,10 @@ mod tests {
     const BLACK: [f32; 4] = [0., 0., 0., 1.];
 
     pub(super) fn scene(backdrop_size: Option<(f32, f32)>) -> Scene {
+        scene_with_blur(backdrop_size, ScaledPixels(0.))
+    }
+
+    fn scene_with_blur(backdrop_size: Option<(f32, f32)>, blur: ScaledPixels) -> Scene {
         let mut scene = Scene::default();
         let bounds = Bounds::new(
             point(ScaledPixels(0.), ScaledPixels(0.)),
@@ -284,9 +288,9 @@ mod tests {
                 copy: BackdropCopy {
                     bounds,
                     content_mask: ContentMask { bounds },
-                    reach: ScaledPixels(4.),
+                    reach: ScaledPixels(4.) + gpui::blur_reach(blur),
                 },
-                blur: ScaledPixels(0.),
+                blur,
                 drawing: BackdropDrawing {
                     offset: point(ScaledPixels(4.), ScaledPixels(0.)),
                 },
@@ -365,6 +369,22 @@ mod tests {
 
     #[test]
     fn backdrop_texture_lifetime() -> Result<()> {
+        check_lifetime(ScaledPixels(0.))?;
+        check_lifetime(ScaledPixels(1.))
+    }
+
+    fn check_lifetime(blur: ScaledPixels) -> Result<()> {
+        let scene = |bounds| scene_with_blur(bounds, blur);
+        let textures = |renderer: &D3D11Renderer| -> Result<_> {
+            let scratch = scratch(renderer).unwrap();
+            assert_eq!(scratch.blur.is_some(), blur.0 > 0.);
+            let targets = scratch
+                .blur
+                .as_ref()
+                .map(blur::Targets::resources)
+                .transpose()?;
+            Ok((scratch.texture.clone(), targets))
+        };
         let mut renderer = offscreen_renderer()?;
         assert!(scratch(&renderer).is_none());
         renderer.try_resize(size(DevicePixels(64), DevicePixels(48)))?;
@@ -373,38 +393,52 @@ mod tests {
 
         let original = scene(Some((12., 16.)));
         renderer.render(&original, BLACK)?;
-        let first = scratch(&renderer).unwrap().texture.clone();
+        let first = textures(&renderer)?;
         renderer.render(&original, BLACK)?;
-        assert_eq!(scratch(&renderer).unwrap().texture, first);
+        assert_eq!(textures(&renderer)?, first);
         renderer.render(&scene(Some((8., 8.))), BLACK)?;
-        assert_eq!(scratch(&renderer).unwrap().texture, first);
+        assert_eq!(textures(&renderer)?, first);
 
         renderer.render(&scene(Some((20., 8.))), BLACK)?;
-        let grown = scratch(&renderer).unwrap();
-        assert_ne!(grown.texture, first);
-        // Keep the taller allocation, including four pixels of reach on each side.
-        assert_eq!((grown.width, grown.height), (28, 24));
+        let (copy, targets) = textures(&renderer)?;
+        assert_ne!(copy, first.0);
+        if let Some(old) = &first.1 {
+            for new in targets.unwrap() {
+                assert!(!old.contains(&new));
+            }
+        }
+        drop(copy);
         drop(first);
+        // Keep the taller allocation, including both sides of the reach.
+        let grown = scratch(&renderer).unwrap();
+        let extra = 2 * gpui::blur_reach(blur).0 as u32;
+        assert_eq!((grown.width, grown.height), (28 + extra, 24 + extra));
 
         renderer.render(&scene(None), BLACK)?;
         assert!(scratch(&renderer).is_none(), "frame without backdrops");
         renderer.render(&original, BLACK)?;
-        assert!(scratch(&renderer).is_some());
+        textures(&renderer)?;
         renderer.try_resize(size(DevicePixels(48), DevicePixels(40)))?;
         assert!(scratch(&renderer).is_none(), "resize");
 
         renderer.render(&original, BLACK)?;
-        assert!(scratch(&renderer).is_some());
+        textures(&renderer)?;
         renderer.handle_device_lost(&DirectXDevices::new()?)?;
         assert!(scratch(&renderer).is_none(), "device replacement");
         let rebuilt = scene(Some((12., 16.)));
         renderer.mark_drawable();
         renderer.render(&rebuilt, BLACK)?;
-        assert!(scratch(&renderer).is_some());
+        textures(&renderer)?;
         let image = renderer.read_render_target()?;
-        // Both pixels started black. The shifted red edge must land between them.
-        assert_eq!(image.get_pixel(18, 12).0, [255, 0, 0, 255]);
-        assert_eq!(image.get_pixel(22, 12).0, [0, 0, 0, 255]);
+        // The shifted edge is at x = 20, with a radius of 3 for the blurred pane.
+        if blur.0 == 0. {
+            assert_eq!(image.get_pixel(18, 12).0, [255, 0, 0, 255]);
+            assert_eq!(image.get_pixel(22, 12).0, [0, 0, 0, 255]);
+        } else {
+            assert_eq!(image.get_pixel(16, 12).0, [255, 0, 0, 255]);
+            assert!((1..255).contains(&image.get_pixel(20, 12)[0]));
+            assert_eq!(image.get_pixel(23, 12).0, [0, 0, 0, 255]);
+        }
         Ok(())
     }
 }
