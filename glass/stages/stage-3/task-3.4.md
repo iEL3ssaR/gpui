@@ -105,7 +105,7 @@ Run `cargo run -p glass-screenshot-tests --example backdrop`.
 Write down what you see. Task 3.6 has to look the same.
 
 ## Done when
-- [ ] All tests of steps 1 to 5 pass on this PC, on WARP on this PC and on
+- [x] All tests of steps 1 to 5 pass on this PC, on WARP on this PC and on
       GitHub. "Result" gives the largest difference of each.
 - [x] Each of these mistakes makes a test fail. "Result" names it. Undo each.
   - every pane uses the strength of the first one;
@@ -480,7 +480,7 @@ list inside maxima in paint order A–F (σ 20, 3, 0, 11.8, 10, 3.5).
 On both devices all four complete groups matched the page assembled from
 the six solo crops exactly, including all gaps.
 
-| Test and comparison | RTX 5090 | Local WARP |
+| Test and comparison | RTX 5090 | Local and GitHub WARP |
 |---|---|---|
 | `mixed_apart_1x` | 1, 1, 0, 1, 1, 1 | 1, 1, 0, 1, 1, 1 |
 | `mixed_apart_2x` | 1, 1, 0, 1, 1, 1 | 1, 1, 0, 1, 1, 1 |
@@ -506,7 +506,7 @@ below gives the count differing by at least 40 levels and the maximum
 difference between the right and wrong CPU Gaussians. Each count must
 reach 100.
 
-| Wrong input | RTX count / max | WARP count / max |
+| Wrong input | RTX count / max | Local and GitHub WARP count / max |
 |---|---:|---:|
 | Bar saw the label early, counting exposed glass only | 2,830 / 107 | 2,830 / 107 |
 | Bubble missed just the bar's blur, label retained | 2,757 / 79 | 2,756 / 79 |
@@ -598,8 +598,28 @@ The debug layer was active on both devices with zero messages in both
 frames. All 27 exact image comparisons had zero changed pixels on both.
 Cargo still warns about the unused workspace publish field.
 
-I tested Windows only. GitHub and the person's visual checks remain open
-as requested. No commit.
+I tested Windows only. The person recorded the visual checks and reference
+approval under [Person's notes](#persons-notes).
+
+### GitHub screenshot results
+
+The supplied GitHub log for 26 December 2026 reports **59 passed, 0 skipped**
+in 46.520 seconds on Microsoft Basic Render Driver (WARP), Direct3D 11.1.
+The nextest run ID was `b510b144-6438-43dc-9aed-98afe3f9986e`.
+
+```powershell
+cargo nextest run --locked -p glass-screenshot-tests --no-capture --no-fail-fast
+```
+
+All nine new screenshot tests matched local WARP, including every maximum
+and wrong-input pixel count in the two tables above. All 27 exact image
+comparisons had zero changed pixels. The largest Gaussian difference was
+2 levels inside the glass and 0 outside. Both motion tests reached 2 at
+2× while their overlap and one-pixel translation checks remained exact.
+`blur_on_blur.png` differed by at most 1 level on 6,028 pixels.
+
+This log covers only `glass-screenshot-tests`. It does not show the
+GitHub result for `mixed_blur_batches`, which runs in `gpui`.
 
 ### Changed lines in existing GPUI files
 
@@ -701,8 +721,12 @@ index 35b79d3c..8f60bc68 100644
 </details>
 
 ## Review
-**GO.** I found nothing to fix. One item is open before merging: the run on GitHub
-must pass, and "Result" still needs its largest differences.
+**GO.** I found nothing to fix, and nothing is open. GitHub passed on `a9c1a2f4`, the
+commit with all the code of this task (run 51972279677). "Result" has its numbers.
+
+The log given to the implementer did not show `mixed_blur_batches`. It ran in the
+earlier step `cargo nextest run --locked -p gpui` of the same run, and that step
+passed. It uses no graphics device, so it has no differences to report.
 
 I ran the clean checks in this repository. I made the mistakes in a temporary copy
 of the working tree, with a switch for each and one for WARP. Checksums of all
