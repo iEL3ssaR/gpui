@@ -40,9 +40,20 @@ case against the existing `paragraph.png` and cannot update it.
 12 columns and 8 rows of the pane repeat the window's edge colours. The
 oracle rejects reads outside the image.
 
-Run `cargo run -p glass-screenshot-tests --example backdrop` on Windows
-to check the swap chain. Click to switch between 0 and 8 px of horizontal
-shift and move the mouse to slide the bubble along the bar.
+Run `cargo run -p glass-screenshot-tests --example backdrop` on Windows.
+Blur starts on at 10 px for the bar and 5 px for the bubble. The title
+shows both settings, the blur state and the horizontal offset.
+
+| Input | Effect |
+|---|---|
+| Space | Turn blur off or back on at the selected strength |
+| Wheel, Up or Down | Adjust the bar from 0 to 20 px in 0.5 px steps. The bubble uses half the bar's strength. |
+| Click | Switch between 0 and 8 px of horizontal offset. Only visible with blur off. |
+| Move the mouse | Slide the bubble along the bar |
+| M | Start or pause the page sliding behind the glass by one device pixel per frame |
+
+Judge motion with M at **100% or 200% Windows display scale**. At intermediate
+scales, rounding can make the page itself tremble even without glass.
 
 When building an oracle, use `views.capture` for each stage you need.
 For unshifted glass, a plain capture without glass can be the expected
@@ -66,7 +77,8 @@ Running that scene again removes its previous outputs.
 Use the full test name, `scenes::rectangles`, `scenes::paragraph`,
 `scenes::backdrop_shifted`, `scenes::backdrop_at_window_edge`,
 `scenes::backdrop_reach_after`, `scenes::backdrop_reach_before`,
-`scenes::backdrop_in_layer` or `scenes::blur::blur_paragraph`.
+`scenes::backdrop_in_layer`, `scenes::blur::blur_paragraph` or
+`scenes::blur::stack::blur_on_blur`.
 
 ```powershell
 try {
