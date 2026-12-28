@@ -1,0 +1,31 @@
+[package]
+name = "glass-benches"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+bench-support = [
+    "dep:criterion",
+    "dep:env_logger",
+    "dep:gpui",
+    "gpui/bench-support",
+    "dep:gpui_platform_windows",
+    "gpui_platform_windows/bench-support",
+    "dep:image",
+]
+
+[[bench]]
+name = "blur"
+harness = false
+required-features = ["bench-support"]
+
+[target.'cfg(target_os = "windows")'.dependencies]
+criterion = { workspace = true, optional = true }
+env_logger = { workspace = true, optional = true }
+gpui = { workspace = true, optional = true }
+gpui_platform_windows = { workspace = true, optional = true }
+image = { workspace = true, optional = true }

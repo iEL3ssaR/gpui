@@ -1,4 +1,6 @@
 pub(super) mod blur;
+#[cfg(any(test, feature = "bench-support"))]
+mod counts;
 
 use std::mem::{offset_of, size_of};
 use std::ops::Range;
@@ -130,6 +132,8 @@ impl DirectXResources {
                 Some(&region),
             );
         }
+        #[cfg(any(test, feature = "bench-support"))]
+        counts::copy(width, height);
         Ok(Some(Captured {
             view: scratch.view.clone(),
             origin: [region.left as i32, region.top as i32],
@@ -190,6 +194,8 @@ pub(super) fn opaque_quad_range(scene: &Scene, start: usize, next_backdrop: usiz
 
 impl D3D11Renderer {
     pub(super) fn release_unused_backdrop(&mut self, scene: &Scene) {
+        #[cfg(any(test, feature = "bench-support"))]
+        counts::reset();
         if scene.backdrops.is_empty()
             && let Some(resources) = &mut self.resources
         {
@@ -251,6 +257,8 @@ impl D3D11Renderer {
     }
 }
 
+#[cfg(test)]
+mod count_test;
 #[cfg(test)]
 mod safety;
 

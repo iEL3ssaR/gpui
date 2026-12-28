@@ -40,7 +40,7 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [3.2 A correct blur at full size on Windows](stages/stage-3/task-3.2.md) | DONE |
 | [3.3 Nothing later shows up, and trap 5](stages/stage-3/task-3.3.md) | DONE |
 | [3.4 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.4.md) | DONE |
-| [3.5 Measure the speed](stages/stage-3/task-3.5.md) | TODO |
+| [3.5 Measure the speed](stages/stage-3/task-3.5.md) | DONE |
 | [3.6 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.6.md) | TODO |
 
 ## Outline of the later stages
@@ -93,5 +93,14 @@ only make the blur faster, so a correct blur and its tests come first. See
 - **Stage 5:** stage 2 copies every backdrop in every frame. The copy step is
   the one place to return a kept copy. Backdrops in one batch never overlap
   each other's area read (task 2.6), so they may be copied together.
+- **Stage 5, weak blur over large areas:** version 0.1 allows weak glass (below
+  strength 4 at 2x) only on small areas. On the AMD chip the whole window at 3.5
+  takes 52 ms, and a 60 Hz frame is 16.7 ms. See
+  [the known limit](docs/performance.md#known-limit-in-version-01-weak-glass-only-on-small-areas).
+  Look at it again in two ways, and measure both on the AMD chip:
+  - Reuse the blur when the background does not change (5.3). This does not help
+    while the background moves.
+  - A faster method that stays exact, such as a compute shader that keeps pixels
+    in shared memory, so that neighbours do not read them again. Not tried yet.
 - **Stage 6:** GPUI's renderer code changed a lot right after 0.3.0, so expect
   conflicts. Consider proposing the backdrop to GPUI.
