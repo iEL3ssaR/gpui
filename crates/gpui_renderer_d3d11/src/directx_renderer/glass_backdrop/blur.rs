@@ -171,14 +171,19 @@ impl D3D11Renderer {
             // the RTV releases the previous output before binding it as input.
             unsafe { context.OMSetRenderTargets(Some(&[Some(target.output.clone())]), None) };
             // The helper clears VS and PS slot 0 before the next target change.
-            pipeline.draw_range_with_texture(
+            let result = pipeline.draw_range_with_texture(
                 context,
                 &[Some(input.clone())],
                 batch,
                 &[None],
                 index,
                 1,
-            )
+            );
+            #[cfg(any(test, feature = "bench-support"))]
+            if result.is_ok() {
+                super::counts::blur(&viewport, passes[index as usize].radius);
+            }
+            result
         };
         let result = draw(0, &copy.view, &targets.horizontal)
             .and_then(|()| draw(1, &targets.horizontal.input, &targets.vertical));

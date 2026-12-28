@@ -2088,6 +2088,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass-benches"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "env_logger",
+ "gpui",
+ "gpui_platform_windows",
+ "image",
+]
+
+[[package]]
 name = "glass-screenshot-tests"
 version = "0.1.0"
 dependencies = [
