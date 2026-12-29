@@ -203,6 +203,7 @@ fn blur_after_neighbor() -> Result<()> {
         (size(px(320.), px(192.)), 1.),
         actual,
         GLASS,
+        SIGMA.into(),
         |views| {
             // Here the neighbor is part of the background. Omitting it is wrong.
             let before = views.capture(Page {

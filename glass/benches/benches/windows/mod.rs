@@ -17,7 +17,10 @@ fn scenes() -> Vec<Input> {
     vec![
         Input::new("Page", vec![]),
         Input::new("Sharp card", vec![card(0.)]),
+        Input::new("Input 3.5", vec![[760., 518., 400., 44., 3.5]]),
         Input::new("Card 3", vec![card(3.)]),
+        Input::new("Card 3.5", vec![card(3.5)]),
+        Input::new("Card 3.9", vec![card(3.9)]),
         Input::new("Card 10", vec![card(10.)]),
         Input::new("Card 20", vec![card(20.)]),
         Input::new(
@@ -35,6 +38,8 @@ fn scenes() -> Vec<Input> {
                 [1500., 750., 200., 120., 20.],
             ],
         ),
+        Input::new("Whole window 3", vec![[0., 0., 1920., 1080., 3.]]),
+        Input::new("Whole window 3.5", vec![[0., 0., 1920., 1080., 3.5]]),
         Input::new("Whole window 10", vec![[0., 0., 1920., 1080., 10.]]),
         Input::new("Whole window 20", vec![[0., 0., 1920., 1080., 20.]]),
     ]

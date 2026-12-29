@@ -179,19 +179,38 @@ fn check_oracle(
     Ok(())
 }
 
+pub fn gaussian_limit(device_sigma: f64) -> u8 {
+    if device_sigma == 0. {
+        0
+    } else if device_sigma < 8. {
+        2
+    } else {
+        4
+    }
+}
+
 pub fn screenshot_blur(
     name: &str,
     reference: Option<&str>,
     (size, scale): (Size<Pixels>, f32),
     view: impl Render + 'static,
     glass: (Range<u32>, Range<u32>),
+    device_sigma: f64,
     build_expected: impl FnOnce(&mut OracleViews) -> Result<RgbaImage>,
 ) -> Result<()> {
     let output = prepare_output(name)?;
     let (mut cx, window) = open_window(size, scale, view)?;
     let actual = capture(&mut cx, window)?;
     let expected = build_expected(&mut OracleViews { cx, window })?;
-    check_blur(name, &output, (size, scale), &actual, &expected, glass, 2)?;
+    check_blur(
+        name,
+        &output,
+        (size, scale),
+        &actual,
+        &expected,
+        glass,
+        gaussian_limit(device_sigma),
+    )?;
     if let Some(reference) = reference {
         check_reference_with_limit(name, reference, &output, &actual, Some(4))?;
     }
