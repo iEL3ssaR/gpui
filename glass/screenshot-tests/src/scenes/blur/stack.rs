@@ -122,6 +122,7 @@ fn blur_on_blur() -> Result<()> {
         (size(px(720.), px(288.)), 1.),
         Scene::Bubble,
         bubble.clone(),
+        3.,
         |views| {
             let page = views.capture(Scene::Page)?;
             let labelled = views.capture(Scene::Label)?;

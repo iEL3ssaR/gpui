@@ -2,6 +2,7 @@ mod cached;
 mod mixed;
 mod motion;
 mod order;
+mod small;
 mod stack;
 
 use std::ops::Range;
@@ -12,7 +13,7 @@ use image::RgbaImage;
 
 use super::{Paragraph, Rectangles};
 use crate::oracle::gaussian;
-use crate::screenshot::{screenshot_against_oracle, screenshot_blur};
+use crate::screenshot::{gaussian_limit, screenshot_against_oracle, screenshot_blur};
 
 type Region = (Range<u32>, Range<u32>);
 
@@ -46,7 +47,7 @@ fn check_stage(
         diff.inside, diff.outside
     );
     ensure!(
-        diff.matches(if sigma == 0. { 0 } else { 2 }),
+        diff.matches(gaussian_limit(sigma)),
         "{name} failed Gaussian check"
     );
     Ok(expected)
@@ -180,6 +181,7 @@ fn check_gaussian(
             }),
         },
         (columns.clone(), rows.clone()),
+        f64::from(sigma * scale),
         |views| {
             // The pane comes last. Its entire input and the untouched exterior
             // therefore come from the same capture without the pane.
@@ -246,7 +248,7 @@ fn blur_strongest() -> Result<()> {
 
 #[test]
 fn blur_flat() -> Result<()> {
-    for sigma in [3., 20.] {
+    for sigma in [3., 20., 40.] {
         screenshot_against_oracle(
             &format!("blur_flat_{sigma}"),
             None,

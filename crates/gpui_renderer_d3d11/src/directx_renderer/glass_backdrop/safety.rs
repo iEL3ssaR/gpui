@@ -52,6 +52,10 @@ fn setup() -> Result<(DirectXDevices, D3D11Renderer, Scene)> {
         (rect(8., 33., 14., 10.), 1.),
         (rect(14., 33., 14., 10.), 0.),
         (rect(20., 33., 14., 10.), 1.),
+        // Reuse the two float targets across different numbers of halvings.
+        (rect(22., 30., 18., 12.), 40.),
+        (rect(24., 32., 12., 10.), 20.5),
+        (rect(26., 34., 10., 8.), 3.),
     ] {
         let blur = ScaledPixels(sigma);
         scene.insert_primitive(Backdrop {
@@ -91,12 +95,13 @@ fn backdrop_shader_inputs() -> Result<()> {
             .backdrop_scratch
             .as_ref()
             .context("no backdrop copy was allocated")?;
-        let [horizontal, vertical] = scratch
+        let mut textures = scratch
             .blur
             .as_ref()
             .context("no blur targets")?
             .resources()?;
-        let textures = [scratch.texture.cast::<IUnknown>()?, horizontal, vertical];
+        assert_eq!(textures.len(), 3);
+        textures.push(scratch.texture.cast::<IUnknown>()?);
         for (stage, get_views) in stages {
             let mut views = [const { None }; D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as usize];
             // SAFETY: The array covers all slots starting at zero. Each returned
@@ -228,7 +233,7 @@ fn report_messages(queue: &ID3D11InfoQueue, frame: usize) -> Result<u64> {
 
 // Headless screenshots always clear to opaque black. Use the same offscreen
 // target twice with a transparent clear so readback includes the real alpha.
-fn translucent_red(width: f32) -> Result<(image::RgbaImage, image::RgbaImage)> {
+fn translucent_red(width: f32, sigma: f32) -> Result<(image::RgbaImage, image::RgbaImage)> {
     let mut renderer = super::tests::offscreen_renderer()?;
     renderer.try_resize(size(DevicePixels(64), DevicePixels(48)))?;
     let bounds = |w| {
@@ -249,7 +254,7 @@ fn translucent_red(width: f32) -> Result<(image::RgbaImage, image::RgbaImage)> {
             ..Default::default()
         });
         if glass {
-            let blur = ScaledPixels(3.);
+            let blur = ScaledPixels(sigma);
             scene.insert_primitive(Backdrop {
                 order: 0,
                 copy: BackdropCopy {
@@ -272,24 +277,26 @@ fn translucent_red(width: f32) -> Result<(image::RgbaImage, image::RgbaImage)> {
 
 #[test]
 fn blur_translucent_flat() -> Result<()> {
-    let (sharp, blurred) = translucent_red(64.)?;
-    let alpha = sharp[(0, 0)][3];
-    assert!((1..255).contains(&alpha));
-    assert!(sharp.pixels().all(|p| p.0 == [alpha, 0, 0, alpha]));
-    let maximum = sharp
-        .iter()
-        .zip(blurred.iter())
-        .map(|(a, b)| a.abs_diff(*b))
-        .max()
-        .unwrap();
-    println!("flat red: alpha {alpha}, max RGBA difference {maximum}");
-    assert_eq!(maximum, 0);
+    for sigma in [3., 20.5, 40.] {
+        let (sharp, blurred) = translucent_red(64., sigma)?;
+        let alpha = sharp[(0, 0)][3];
+        assert!((1..255).contains(&alpha));
+        assert!(sharp.pixels().all(|p| p.0 == [alpha, 0, 0, alpha]));
+        let maximum = sharp
+            .iter()
+            .zip(blurred.iter())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        println!("flat red σ {sigma}: alpha {alpha}, max RGBA difference {maximum}");
+        assert_eq!(maximum, 0);
+    }
     Ok(())
 }
 
 #[test]
 fn blur_translucent_edge() -> Result<()> {
-    let (sharp, blurred) = translucent_red(32.)?;
+    let (sharp, blurred) = translucent_red(32., 3.)?;
     let alpha = sharp[(0, 0)][3];
     assert!((1..255).contains(&alpha));
     for (x, _, pixel) in sharp.enumerate_pixels() {

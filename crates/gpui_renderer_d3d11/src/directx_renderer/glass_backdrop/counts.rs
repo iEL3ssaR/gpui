@@ -27,13 +27,12 @@ pub(super) fn copy(width: u32, height: u32) {
     FRAME.set(frame);
 }
 
-pub(super) fn blur(viewport: &D3D11_VIEWPORT, radius: i32) {
+pub(super) fn blur(viewport: &D3D11_VIEWPORT, reads_per_pixel: u64) {
     let mut frame = FRAME.get();
     let pixels = viewport.Width as u64 * viewport.Height as u64;
     frame.steps += 1;
     frame.blurred_pixels += pixels;
-    // glass_blur_fragment loads the centre and two samples at each distance.
-    frame.reads += pixels * (1 + 2 * radius as u64);
+    frame.reads += pixels * reads_per_pixel;
     FRAME.set(frame);
 }
 
