@@ -871,6 +871,48 @@ and `glass/benches/benches/windows/mod.rs`. Windows only. No commit or
 push. GitHub results, the person's example check and approval of the
 limits are pending.
 
+### GitHub
+
+The glass job used **Microsoft Basic Render Driver (WARP)** with Direct3D
+11.1. All **83 renderer and screenshot tests passed** (19 renderer, 64
+screenshot, 0 skipped). The separate GPUI suite passed 565 tests and
+skipped 2, for **648 passed and 2 skipped** across the job.
+
+The table gives the largest absolute RGBA channel difference in levels
+out of 255 for each blur test. Every Gaussian comparison gave **0 outside
+the glass**. The saved references are listed separately from the Gaussian
+comparisons in the same row.
+
+| Test | Max | Differences by comparison |
+|---|---:|---|
+| `blur_at_window_edge` | 1 | Gaussian 1 |
+| `blur_flat` | 0 | 0 at all three strengths |
+| `blur_paragraph` | 1 | Gaussian 1, saved reference 1 |
+| `blur_rectangles` | 1 | Gaussian 1 |
+| `blur_strongest` | 4 | Gaussian 4 |
+| `blur_zero` | 0 | Sharp image 0 |
+| `blur_translucent_edge` | 0 | Red against alpha 0 |
+| `blur_translucent_flat` | 0 | 0 at all three strengths |
+| `cached_blur` | 1 | Gaussian 1 |
+| `mixed_apart_1x` | 3 | Panes A–F 3, 1, 0, 2, 3, 1. Solo crops 0 |
+| `mixed_apart_2x` | 3 | Panes A–F 3, 1, 0, 2, 3, 1. Solo crops 0 |
+| `mixed_close_1x` | 3 | Panes A–F 3, 1, 0, 2, 2, 1. Solo crops 0 |
+| `mixed_close_2x` | 3 | Panes A–F 3, 1, 0, 2, 3, 1. Solo crops 0 |
+| `glass_position` | 4 | Overlap 0 at both scales. Gaussian 2 and 2 at 1×, 3 and 4 at 2× |
+| `page_motion` | 3 | Gaussian 2 at 1× and 3 at 2×, shifted blur 1, sharp 0 |
+| `page_motion_1x` | 4 | Gaussian 4, shifted blur 2, sharp 0 |
+| `page_motion_2x` | 4 | Gaussian 4, shifted blur 2, sharp 0 |
+| `strength_transitions` | 4 | At thresholds 8, 16 and 32 at both scales, Gaussian just below 1, 2, 2 and just above 3, 4, 4. Direct jumps 2, 2, 3 |
+| `blur_after_neighbor` | 1 | Gaussian 1 |
+| `blur_before_neighbor` | 1 | Glass alone 1, composite 0 |
+| `blur_in_layer` | 1 | Glass alone 1, composite 0 |
+| `blur_under_solid` | 1 | Glass alone 1, composite 0 |
+| `blur_under_text` | 1 | Glass alone 1, composite 0 |
+| `small_grid_position` | 2 | All overlaps 0. Gaussian in the interior and at the left, right, top and bottom edges 2, 2, 2, 1, 1 at 1× and 1 throughout at 2× |
+| `tiny_panes` | 1 | Both sizes at both scales 1 |
+| `blur_on_blur` | 2 | Bar 2, label composite 0, bubble 1, saved reference 2 |
+| `blur_stack` | 2 | Panes 1–3 gave 2, 2, 1 |
+
 ## Review
 ### Phase A
 
