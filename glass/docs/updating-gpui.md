@@ -28,7 +28,11 @@ git rebase --onto v0.4.0 v0.3.0
 3. Run all tests. The screenshot tests show whether glass still looks the same.
 4. Compare the speed with `performance.md`.
 5. Check every trap in `architecture.md` again.
-6. Push `glass/0.4`. Then Meniscus changes one line to use it.
+6. Compare the version of naga in `Cargo.lock` with the one that `glass/wgsl/Cargo.toml`
+   pins (from task 4.1). If GPUI moved to another 31.x, Cargo cannot use both, so move our
+   pin with it. Otherwise move it only on purpose. After a move, run the tests of
+   `glass-wgsl` and the cards again: its HLSL and its messages can differ.
+7. Push `glass/0.4`. Then Meniscus changes one line to use it.
 
 If it goes wrong, `git rebase --abort` puts everything back.
 

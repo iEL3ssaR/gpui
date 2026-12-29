@@ -42,6 +42,18 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [3.4 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.4.md) | DONE |
 | [3.5 Measure the speed](stages/stage-3/task-3.5.md) | DONE |
 | [3.6 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.6.md) | DONE |
+| [4.1 Check and translate a WGSL shader](stages/stage-4/task-4.1.md) | TODO |
+| [4.2 Draw glass with that shader](stages/stage-4/task-4.2.md) | TODO |
+| [4.3 Values per element, both copies, and the reach](stages/stage-4/task-4.3.md) | TODO |
+| [4.4 The clear card: shape and bend](stages/stage-4/task-4.4.md) | TODO |
+| [4.5 The clear card: light, shadow, and the example window](stages/stage-4/task-4.5.md) | TODO |
+| [4.6 A blur that averages with a gamma](stages/stage-4/task-4.6.md) | TODO |
+| [4.7 The frosted card](stages/stage-4/task-4.7.md) | TODO |
+| [4.8 The hybrid card on a light page](stages/stage-4/task-4.8.md) | TODO |
+| [4.9 The liquid card, also the dark hybrid card](stages/stage-4/task-4.9.md) | TODO |
+| [4.10 Read four numbers about the page behind the glass](stages/stage-4/task-4.10.md) | TODO |
+| [4.11 The cards adapt to the page](stages/stage-4/task-4.11.md) | TODO |
+| [4.12 A bar with a bubble, the speed, and the last comparison](stages/stage-4/task-4.12.md) | TODO |
 
 ## Outline of the later stages
 
@@ -57,14 +69,10 @@ because the drawing-order traps only show once a copy is drawn shifted. See
 only make the blur faster, so a correct blur and its tests come first. See
 [stages/stage-3/README.md](stages/stage-3/README.md).
 
-**Stage 4: Custom shader**
-- 4.1 Load a shader written in WGSL and translate it for Windows, with clear
-  error messages.
-- 4.2 Give every element its own values.
-- 4.3 Draw the light card from `docs/visual-target.md`.
-- 4.4 Draw a glass bar with a glass bubble on it, as a second example.
-- 4.5 The person compares both with the demo, and the architect writes down what
-  is missing.
+**Stage 4: Custom shader** has task files now. It targets the four cards of today's
+Liquid Glass UI, clear first, instead of the older light card. Two things were not
+in the outline: a blur with a gamma, and four numbers about the page that go back to
+the app. See [stages/stage-4/README.md](stages/stage-4/README.md).
 
 **Stage 5: Caching**
 - 5.1 Extend the counters from task 3.5 with copies and blurs that were reused.
@@ -84,12 +92,13 @@ only make the blur faster, so a correct blur and its tests come first. See
 
 ## Notes for later stages
 
-- **Stage 4:** stage 2 ignores element opacity and draws only rectangles. The
-  shader decides both. The offset from task 2.1 stays a test-only setting.
-  The blur keeps the sharp copy, because Liquid Glass UI mixes both (`frostMix`)
-  and frosts more at the rim (`frostEdge`). It also blurs the picture after
-  bending it, and its newer `frosted` surface averages colours with a gamma of
-  their own (`faceFrost`). Our blur does neither. Decide in 4.5 if that shows.
+- **Meniscus:** `glass/card` (stage 4) holds the card's shaders, values and notices only
+  until Meniscus takes them over. Then delete it here.
+- **Not in stage 4:** the springs, morphing, the slow changes of adaptive glass, and the
+  light of the hybrid card that follows the pointer.
+- **Stage 5:** a shader's values never decide whether a copy or blur can be reused. The
+  copy, the strength and the gamma do. A reading (task 4.10) needs a new copy only if
+  something behind the glass changed.
 - **Stage 5:** stage 2 copies every backdrop in every frame. The copy step is
   the one place to return a kept copy. Backdrops in one batch never overlap
   each other's area read (task 2.6), so they may be copied together.
