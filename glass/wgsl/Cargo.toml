@@ -1,0 +1,19 @@
+[package]
+name = "glass-wgsl"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["compiler"]
+compiler = ["dep:windows", "naga/hlsl-out-if-target-windows"]
+
+[dependencies]
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
+unicode-ident = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, optional = true, features = ["Win32_Graphics_Direct3D_Fxc"] }

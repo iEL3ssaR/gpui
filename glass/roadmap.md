@@ -42,7 +42,7 @@ Work found later, while building Meniscus, becomes a new stage here.
 | [3.4 Several strengths, glass on glass, and the example window](stages/stage-3/task-3.4.md) | DONE |
 | [3.5 Measure the speed](stages/stage-3/task-3.5.md) | DONE |
 | [3.6 Smaller copies for strong blurs, and the limits](stages/stage-3/task-3.6.md) | DONE |
-| [4.1 Check and translate a WGSL shader](stages/stage-4/task-4.1.md) | TODO |
+| [4.1 Check and translate a WGSL shader](stages/stage-4/task-4.1.md) | DONE |
 | [4.2 Draw glass with that shader](stages/stage-4/task-4.2.md) | TODO |
 | [4.3 Values per element, both copies, and the reach](stages/stage-4/task-4.3.md) | TODO |
 | [4.4 The clear card: shape and bend](stages/stage-4/task-4.4.md) | TODO |
