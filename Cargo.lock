@@ -2111,6 +2111,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass-wgsl"
+version = "0.1.0"
+dependencies = [
+ "naga",
+ "unicode-ident",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "glow"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
