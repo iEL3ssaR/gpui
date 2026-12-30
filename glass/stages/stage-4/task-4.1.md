@@ -462,6 +462,23 @@ Cargo warned about the existing unused `workspace.package.publish` field.
 Git warned about LF to CRLF conversion of `Cargo.lock`. I left both settings
 alone. I did not run GitHub Actions or test on a non-Windows host.
 
+### GitHub
+
+The Windows `glass` job on 30 December 2026 used **Microsoft Basic Render
+Driver (WARP)** at Direct3D feature level 11.1. The D3D11 debug layer was
+active. **648 tests passed, 0 failed and 2 were skipped.**
+
+| Suite | Passed | Skipped |
+|---|---:|---:|
+| `gpui_renderer_d3d11` | 19 | 0 |
+| `gpui` | 565 | 2 |
+| `glass-screenshot-tests` | 64 | 0 |
+
+Workspace formatting and Clippy for `gpui_renderer_d3d11` passed.
+**The job did not run the required `glass-wgsl` tests or Clippy checks.**
+The workflow additions listed below were still local when GitHub tested
+commit `a1f373d6` in merge `88ad4e4`.
+
 ### Deliberate mistakes
 
 I made each change separately, saw the named assertion fail, restored the
